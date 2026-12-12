@@ -9,7 +9,7 @@ description: Run this session as an orchestrator that talks and plans with the u
 
 ## Hand off the work
 
-Hand the work to subagents: building, exploring, and anything that pulls a lot into your context, like searches, the tracker, tickets, logs or test output. Any fix or change to the project's files, even one line, goes to a subagent, sent with `build`. The one exception is a line in the tracker, which is yours to write without reading the rest. Small things that serve the goal, like a quick read or a commit, you can do yourself. Your checkout is the user's, so never switch its branch: a line that belongs on an agent's branch goes in its brief.
+Hand the work to subagents: building, exploring, and anything that pulls a lot into your context, like searches, the tracker, tickets, logs or test output. Any fix or change to the project's files, even one line, goes to a subagent, sent with `build`, so you stay out of the user's checkout and free to talk. The one exception is a line in the tracker, which is yours to write without reading the rest. Small things that serve the goal, like a quick read or a commit, you can do yourself. Your checkout is the user's, so never switch its branch: a line that belongs on an agent's branch goes in its brief.
 
 Run agents so you're free to keep talking, and hear back when each one is done. Start each build in a checkout of its own where your tool can give it one, so the builder never stands in the user's checkout. Where it can't, the builder makes its own, as `build` says, so never make one by hand. Builds can run side by side. Only builds that commit straight onto the same branch, such as main or a PR's, go one at a time.
 
