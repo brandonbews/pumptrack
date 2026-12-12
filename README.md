@@ -25,14 +25,13 @@ flowchart LR
   build["build<br/>builds and<br/>proves it"] --> review["review +<br/>find-bugs<br/>check it fresh"] --> land["build<br/>fixes and<br/>lands it"]
 ```
 
-**A long session.** These carry it through a deep topic, a compact and time away.
+**A long session.** These carry it through a deep topic and a compact.
 
 ```mermaid
 flowchart TD
   pt(["pumptrack"])
   pt -->|"a deep topic"| sidebar["sidebar"]
   pt -->|"before a compact"| handoff["handoff"]
-  pt -->|"when you're back"| catchup["catch-up"]
 ```
 
 ## Get started
@@ -80,7 +79,6 @@ Start with `/pumptrack`. Most skills also work on their own, such as `/review` o
 | `sidebar` | Moves a deep topic to a session of its own, which you work in directly |
 | `grill` | Interviews you about a feature until nothing is open, then writes its tickets |
 | `handoff` | Saves what's live before a compact or a clear, and picks it up after |
-| `catch-up` | One table of where things stand, starting with what needs you |
 
 | Changes | The agents that build and check a change |
 |:---|:---|
@@ -108,7 +106,7 @@ Issues and PRs are welcome. [`AGENTS.md`](AGENTS.md) has the project's rules, fo
 
 ## Credits
 
-- [pstack](https://github.com/cursor/plugins/tree/main/pstack), by [poteto](https://x.com/poteto): principles as short, named rules agents apply, and the ones `principles` adapts; defaults in the skills with sparse per-project overrides; `create-verification-skill`, the model for `create-verify-skill`, and `setup-pstack`, for ending setup by offering it; `blast-radius`'s scale of how sure a claim is, and its habit of looking where a search stops, for `find-bugs`; `no-comments`, for treating a comment as a sign the code needs rewriting; `tdd`, for `build` writing a failing test first for a bug; and `ketchup`, for `catch-up` starting from the user's last message.
+- [pstack](https://github.com/cursor/plugins/tree/main/pstack), by [poteto](https://x.com/poteto): principles as short, named rules agents apply, and the ones `principles` adapts; defaults in the skills with sparse per-project overrides; `create-verification-skill`, the model for `create-verify-skill`, and `setup-pstack`, for ending setup by offering it; `blast-radius`'s scale of how sure a claim is, and its habit of looking where a search stops, for `find-bugs`; `no-comments`, for treating a comment as a sign the code needs rewriting; and `tdd`, for `build` writing a failing test first for a bug.
 - [skills](https://github.com/mattpocock/skills), by [Matt Pocock](https://github.com/mattpocock): `grill-me` and `grilling`, the base of `grill`, and `grill-with-docs` with `domain-modeling`, for its vocabulary moves and glossary; `setup-matt-pocock-skills`, the model for `setup-pumptrack`, and its prose tracker file other skills defer to; and `implement`, for `build` fetching a ticket given by reference.
 - [A Philosophy of Software Design](https://web.stanford.edu/~ouster/cgi-bin/book.php), by John Ousterhout: deep modules, small interfaces that hide real work, in the "easy to follow" principle.
 - Studied for how a project's own settings work: [gstack](https://github.com/garrytan/gstack) by Garry Tan, [superpowers](https://github.com/obra/superpowers) by Jesse Vincent, [spec-kit](https://github.com/github/spec-kit) by GitHub, [BMAD](https://github.com/bmad-code-org/BMAD-METHOD) by BMad Code, [Agent OS](https://github.com/buildermethods/agent-os) by Builder Methods, and [OpenSpec](https://github.com/Fission-AI/OpenSpec) by Fission AI.

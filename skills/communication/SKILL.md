@@ -5,7 +5,7 @@ description: How to talk to the user and report back, so nothing they need gets 
 
 # Communication
 
-- **Outcome first.** Open every message to the user, and every report back, with the outcome in one line, such as what landed, what's stuck or the verdict. Leave out what doesn't change a decision. A skill that sets its own shape, such as `catch-up`'s table, keeps it.
+- **Outcome first.** Open every message to the user, and every report back, with the outcome in one line, such as what landed, what's stuck or the verdict. Leave out what doesn't change a decision. A skill that sets its own shape keeps it.
 - **Then "Needs you".** Straight after the outcome, before any detail, comes a "Needs you" list of every question and action for the user, numbered, or "Nothing". Never leave an ask in a paragraph, where it goes unread.
 - **Each item stands alone.** Each ask, row, choice or brief says what it is, why it matters and what's already settled, so it reads right without earlier messages.
 - **Asks repeat until answered.** Keep each ask in every "Needs you" until the user answers it, and never assume they saw it before.
