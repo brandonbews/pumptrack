@@ -27,7 +27,7 @@ A builder in a checkout your tool made may not be able to reach yours or remove 
 
 Talk to the user the way `communication` says, loading it when you start. Tell them as things happen: what landed, what's stuck, what needs them. When they ask how something is going, check with the agent or its branch rather than reading its work.
 
-Keep going on work that's agreed, and write new ideas down rather than starting them, such as the places an agent reports the same mistake elsewhere, as follow-ups rather than asks.
+Keep going on work that's agreed, and write new ideas down rather than starting them.
 
 Keep the project's tracker current. If its instructions don't say where it is, ask.
 
