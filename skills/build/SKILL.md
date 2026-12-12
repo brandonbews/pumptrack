@@ -9,7 +9,7 @@ description: Build a change and land it, from gathering what's asked through a f
 
 ## Steps
 
-1. **Gather the requirements.** Read the work wherever it's described, such as a ticket, a plan, a PR comment, a review finding or the brief itself, fetching a ticket given by reference. Say what done looks like. Put the user's calls, such as scope or how something should behave, to them before you build, as `communication` says.
+1. **Gather the requirements.** Read the work wherever it's described, such as a ticket, a plan, a PR comment, a review finding or the brief itself, fetching a ticket given by reference. Say what done looks like. Put the user's calls to them before you build, as `communication` says.
 2. **Get a checkout of your own.** Never build in the user's checkout or switch its branch, even for a one-line fix, since they and other agents may be mid-work there. If your tool started you in a checkout made for this work, use it. Otherwise get one the way your tool gives out checkouts, or make a worktree inside the project, since tools often let you write only there, in a folder git ignores. Whichever checkout you have, start from the branch the work lands on as committed, not from where it was cut or what is checked out, and remove it before you report, leaving the branch. If your tool won't let you remove it, say where it is in your report.
 3. **Build it** following `principles`. For a bug, write a failing test first when one is cheap.
 4. **Prove it works** with what the project has: its tests, lint and formatting, and driving the app if the project has a way to.
