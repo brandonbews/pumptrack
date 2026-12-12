@@ -21,7 +21,7 @@ Check out the PR's head in a checkout of its own, so the user's own checkout is 
 
 ## Review
 
-Run `review` in a fresh agent, with leave to start the agents its skill calls for, and hand it:
+Do the review following `review`. For a big PR, where the review would crowd out going through the findings with the user, run `review` in a fresh agent instead, with leave to start the agents its skill calls for. Either way, it works from:
 
 - **First review:** the goal, the PR's change as GitHub shows it (only the PR's own changes, with nothing the base gained since), and what's been said, so it doesn't repeat it.
 - **Re-review:** the goal, the user's earlier comments with their replies, what others have said since, so it doesn't repeat it, and the change since the commit the user last reviewed. Count only the PR's own changes: if the base was merged in since, compare the PR's diff at that commit with its diff now. If that commit isn't in the head's history, as after a rebase, review the whole PR and say so. Say it's ready to approve when `review` says ready.
