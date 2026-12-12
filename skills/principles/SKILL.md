@@ -13,7 +13,7 @@ description: Coding principles to follow when writing, reviewing or checking cod
 - **Guard the edges.** Check and parse outside input where it enters the system, treat it as hostile there, and keep secrets out of code and logs. Inside the system, trust the types and skip defensive checks.
 - **Safe to rerun.** Scripts, migrations, jobs and anything else that changes state and might be retried end in the same state whether they run once, twice, or again after crashing partway through.
 - **Match the house style.** Follow the project's stated conventions first, then the code around the change. Don't bring in your own preferences.
-- **Prove it works.** Before calling anything done, check the real thing by running it or reading the actual value. "It compiles" or an agent saying it works doesn't count. Work in small steps that each end in a check you can run, such as a test, and script the check when you can so others can rerun it.
+- **Prove it works.** Before calling anything done, check the real thing by running it or reading the actual value. "It compiles" or an agent saying it works doesn't count. Script the check when you can, such as a test, so others can rerun it.
 - **Fix root causes.** Reproduce the problem, ask why until you reach the cause, and fix it there and everywhere the same pattern appears. Don't add guards that only hide the symptom. If two fixes that rest on the same assumption both fail, question the assumption.
 - **Test behavior.** Call the code the way its users do and assert the exact result they'd see. Rewrite or delete any test that would still pass if the code broke.
 - **Docs stay true.** After a change, the docs and comments it touches are still true.
