@@ -15,7 +15,7 @@ Write the brief to a file outside the project, such as in a temp folder, where t
 - **The goal,** and the skill that fits it, such as `grill`.
 - **What to read first,** and the sources to draw on.
 - **What's settled,** so it isn't reopened, and **what's open** for the user to decide.
-- **How to run it:** the steps, where to leave the outcome, and how to land what it changes.
+- **What done looks like,** where to leave the outcome, and how to land what it changes.
 - **Reporting back:** its last step is a short message to this session, reporting the way `communication` says, with a line or two on where things are, and telling the user plainly that the sidebar is done. If it can't send one, it tells the user so they can pass it on.
 
 ## Open it
