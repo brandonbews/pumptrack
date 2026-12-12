@@ -9,11 +9,11 @@ description: Build a change and land it, from gathering what's asked through a f
 
 ## Steps
 
-1. **Gather the requirements.** Read the work wherever it's described, such as a ticket, a plan, a PR comment, a review finding or the brief itself, fetching a ticket given by reference. Say what done looks like. Put the user's calls, such as scope or how something should behave, to them before you build, as `communication` says.
+1. **Gather the requirements.** Read the work wherever it's described, such as a ticket, a plan, a PR comment, a review finding or the brief itself, fetching a ticket given by reference. Say what done looks like. Put the user's calls to them before you build, as `communication` says.
 2. **Get a checkout of your own.** Never build in the user's checkout or switch its branch, even for a one-line fix, since they and other agents may be mid-work there. If your tool started you in a checkout made for this work, use it. Otherwise get one the way your tool gives out checkouts, or make a worktree inside the project, since tools often let you write only there, in a folder git ignores. Whichever checkout you have, start from the branch the work lands on as committed, not from where it was cut or what is checked out, and remove it before you report, leaving the branch. If your tool won't let you remove it, say where it is in your report.
 3. **Build it** following `principles`. For a bug, write a failing test first when one is cheap.
 4. **Prove it works** with what the project has: its tests, lint and formatting, and driving the app if the project has a way to.
-5. **Get a fresh review** of the whole of the work you were given, once it's built and proven, not of each step or commit. Skip it for a typo or a one-line fix. Hand the goal and the change to `review` in a fresh agent, with leave to start the agents its skill calls for. If you can't start one, run it yourself and say so. Fix what must be fixed, and what should be fixed within the goal, in this build rather than new ones, then prove it again.
+5. **Get a fresh review** of the whole of the work you were given, once it's built and proven, so someone who didn't build it reads it. Skip it when the change is small and plain, such as a few lines in one place, but never when it touches stored data, security, money or code that runs at the same time as other code. If you skip it, say so and why in your report. Hand the goal and the change to `review` in a fresh agent, with leave to start the agents its skill calls for. If you can't start one, run it yourself and say so. Fix what must be fixed, and what should be fixed within the goal, in this build rather than new ones, then prove it again.
 6. **Land it** (below).
 
 ## Land it

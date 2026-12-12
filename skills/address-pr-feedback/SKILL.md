@@ -32,7 +32,7 @@ Change nothing until the user approves the plan. If you can't ask them, stop her
 
 ## Act on it
 
-1. Hand the accepted items, with the reviewers' words, to `build` in one fresh agent that has leave to start the agents its skill calls for. Each lands as its own commit on the PR's branch.
+1. Build the accepted items following `build`, each as its own commit on the PR's branch. For bigger fixes, hand them with the reviewers' words to `build` in one fresh agent instead, with leave to start the agents its skill calls for.
 2. Push only when the user says to.
 3. Draft a reply for each item: what changed, with the commit, or why not. Post the replies only when the user says to, in the item's thread or, for a review summary or conversation comment, in a conversation comment that quotes or links it. Never resolve threads.
 4. Offer to re-request review from the reviewers who left feedback, and do it on the user's word.
