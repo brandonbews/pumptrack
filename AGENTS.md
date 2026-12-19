@@ -6,7 +6,6 @@ Open-source agent skills for orchestrating coding agents.
 
 - `skills/<name>/SKILL.md`: one folder per skill. Only these folders get installed, so repo files (README, this file) stay outside `skills/`.
 - `evals/`: scripted checks of how the skills behave.
-- `internal/`: the maintainer's private roadmap, a gitignored clone of the `pumptrack-internal` repo, whose README says how to set it up. Contributors can ignore it.
 
 ## Rules
 
@@ -26,7 +25,7 @@ There are no other tests, no linter, no CI and no app to run; the evals do the c
 
 ## Work and landing
 
-- Work is tracked in the private `internal/ROADMAP.md`, which holds ideas, tickets and plans not yet built. An entry comes out once it's built; the skills and the repo are their own record of what's built. Without the roadmap, ideas and bugs go to a GitHub issue.
+- Work, ideas and open questions are tracked in [tuhdoo](https://github.com/brandonbews/tuhdoo) (repo `pumptrack`), mapped to the private ledger remote `https://github.com/brandonbews/pumptrack-internal.git` so `refs/tuhdoo/data` stays out of this public repo. Without access to that ledger, ideas and bugs go to a GitHub issue.
 - Work goes on a branch, and lands as a PR to `main`.
 - Commit and push only when the user says so for that piece of work. The maintainer merges.
 - A merge sets nothing off.
