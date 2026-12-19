@@ -4,5 +4,5 @@
 /.claude/worktrees/
 /.claude/settings.local.json
 
-# Private roadmap: a clone of the pumptrack-internal repo
+# Local clone of the private pumptrack-internal repo
 /internal
