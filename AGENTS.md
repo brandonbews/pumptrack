@@ -19,6 +19,7 @@ Open-source agent skills that see coding work through, from a one-line fix to a 
 
 - `python3 evals/check_pumptrack.py` checks the eval's own pass and fail logic against hand-made states, at no model cost. Run it after any change under `evals/`.
 - `python3 evals/pumptrack.py` runs the real eval through Claude Code's headless mode. It needs the `claude` command logged in and costs about $2.40 a run at API prices on Opus 5.6, and more on a larger model, so run it only after changing a skill it checks. One case can run alone, such as `python3 evals/pumptrack.py fix`.
+- `python3 evals/planted_bugs.py` counts how many of nine planted bugs `review` and `find-bugs` each find, at about $1 a run at API prices on Opus 5.6. Run it before and after changing either skill, with `--runs 5` when the difference matters. `python3 evals/check_planted_bugs.py` proves the bugs are there, at no model cost; run it after any change to that eval.
 - A change to a README diagram gets rendered with mermaid-cli (`mmdc`) to a PNG, and the picture gets looked at before the change lands.
 
 There are no other tests, no linter, no CI and no app to run; the evals do the checking a verify skill would do elsewhere.
