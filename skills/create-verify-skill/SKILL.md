@@ -11,7 +11,7 @@ Work out how from the repo, using what it already has. Adding a tool, such as a 
 
 ## Write it
 
-Name it `verify-<app>`, in the project's skills folder, with real commands that you've run:
+Name it `verify-<app>`, in the project's skills folder, where each tool the user works in finds it, with real commands that you've run:
 
 - **Start and stop** a copy of its own, from empty, with its own ports and data, so several can run side by side. If the app can't do that yet, say what's in the way and offer to fix it. Say what copies still share, such as a database.
 - **Check it's yours** before using it: it's up, it's running this checkout's code, and this run started it.

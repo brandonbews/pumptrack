@@ -47,7 +47,7 @@ Good to know:
 
 - It works with any agent that supports [Agent Skills](https://agentskills.io/). The examples use Claude Code.
 - `pull-requests` needs a way to act on GitHub as you, such as the GitHub CLI (`gh`) signed in.
-- Setup copies the skills into your own skills folder. Keep the clone to link them instead, so every change reaches every project. Run setup again to pick up a skill added or removed later.
+- Setup copies the skills into the skills folder of each tool you use. Keep the clone to link them instead, so every change reaches every project. Run setup again to pick up a skill added or removed later.
 - A piece of a big project is an agent that starts its own reviewer, so agents nest two deep. Where a tool caps nesting at one, as Codex does by default, the piece reviews itself instead of with fresh eyes.
 
 ## The skills
