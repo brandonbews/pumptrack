@@ -2,37 +2,28 @@
 
 Agent skills that keep your coding agents moving in rhythm and on track, no pedaling required.
 
-You talk and plan with one agent, `pumptrack`. It sends other agents to build, review and land the work, and tells you what needs you.
+Send `pumptrack` any piece of work, from a one-line fix to a project you planned all day. It checks the work is ready, builds it, gets it reviewed and lands it as far as your project says.
 
 A pump track is a loop riders keep moving around without pedaling. Same idea here: the loop carries itself, and your effort goes into a few well-timed inputs.
 
 ## How it works
 
-**The work goes out.** `pumptrack` talks and plans with you, and sends an agent for each piece of work.
-
 ```mermaid
 flowchart TD
-  pt(["pumptrack"])
-  pt -->|"a change"| build["build"]
-  pt -->|"a PR to review"| rpr["review-pr"]
-  pt -->|"feedback on<br/>your PR"| apf["address-pr-<br/>feedback"]
+  work(["any work"]) --> ready["Is it ready?<br/>How big is it?"]
+  ready -->|"a big project"| split["split into<br/>pieces"]
+  ready -->|"a change"| build["build it and<br/>prove it"]
+  ready -->|"a PR"| pr["pull-requests"]
+  split -->|"each piece"| build
+  build --> review["fresh review"]
+  review --> land["land it"]
 ```
 
-**A change.** Each build gets a checkout of its own, so builds can run side by side and yours is left alone.
-
-```mermaid
-flowchart LR
-  build["build<br/>builds and<br/>proves it"] --> review["review +<br/>find-bugs<br/>check it fresh"] --> land["build<br/>fixes and<br/>lands it"]
-```
-
-**A long session.** These carry it through a deep topic and a compact.
-
-```mermaid
-flowchart TD
-  pt(["pumptrack"])
-  pt -->|"a deep topic"| sidebar["sidebar"]
-  pt -->|"before a compact"| handoff["handoff"]
-```
+- **It asks before it starts** if the work leaves a decision that's yours.
+- **Every build gets a checkout of its own,** so several can run side by side and yours is left alone.
+- **An agent that didn't build the change reviews it.** When the change touches stored data, security, money or code that runs at the same time as other code, a second agent hunts only for bugs.
+- **Your project says how far work lands:** a commit, a PR or a merge. If it doesn't say, the work stops at ready to push.
+- **A big project is split into pieces** that go around the same track, while you keep talking to the session that sent them.
 
 ## Get started
 
@@ -48,53 +39,42 @@ flowchart TD
    claude "Read <clone>/skills/setup-pumptrack/SKILL.md and follow it"
    ```
 
-3. Start a session with `/pumptrack`.
+3. Send it some work, such as `/pumptrack Fix the typo in the README`.
 
-**What setup does,** once per project. It's safe to run again.
-
-```mermaid
-flowchart LR
-  read["Reads your<br/>project, asks<br/>you the rest"] --> install["Installs<br/>the skills"] --> notes["Records how you<br/>check, track and<br/>land work"]
-```
+Setup installs the skills, then makes sure your project says how it's checked, where work is tracked and how far work lands. It writes down only what's missing, and it's safe to run again.
 
 Good to know:
 
 - It works with any agent that supports [Agent Skills](https://agentskills.io/). The examples use Claude Code.
-- `review-pr` and `address-pr-feedback` need a way to act on GitHub as you, such as the GitHub CLI (`gh`) signed in.
-- Setup copies the skills into the project or your own skills folder. Keep the clone to link them instead, so every change reaches every project. Run setup again to pick up a skill added or removed later.
-- The deepest chain, for a big fix with a bug that takes heavy work to prove, nests agents four deep: `address-pr-feedback`, `build`, `review`, `find-bugs`. Where a tool caps nesting lower, the steps below the cap run inside their caller instead of with fresh eyes. Claude Code caps it at three unless you raise `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`, and Codex at one by default.
+- `pull-requests` needs a way to act on GitHub as you, such as the GitHub CLI (`gh`) signed in.
+- Setup copies the skills into the skills folder of each tool you use. Keep the clone to link them instead, so every change reaches every project. Run setup again to pick up a skill added or removed later.
+- A piece of a big project is an agent that starts its own reviewer, so agents nest two deep. Where a tool caps nesting at one, as Codex does by default, the piece reviews itself instead of with fresh eyes.
 
 ## The skills
 
-Start with `/pumptrack`. Most skills also work on their own, such as `/review` or `/grill`.
+`/pumptrack` covers most work. The others also work on their own, such as `/review` or `/grill`.
 
-| Set up | Once per project |
+| Work | |
 |:---|:---|
-| `setup-pumptrack` | Installs the skills, and records how the project checks, tracks and lands work |
-| `create-verify-skill` | Writes a skill that proves a change works in your running app. Setup offers it |
-
-| Session | The skills you work with directly |
-|:---|:---|
-| `pumptrack` | Talks and plans with you while agents do the work |
-| `sidebar` | Moves a deep topic to a session of its own, which you work in directly |
-| `grill` | Interviews you about a feature until nothing is open, then writes its tickets |
-| `handoff` | Saves what's live before a compact or a clear, and picks it up after |
-
-| Changes | The agents that build and check a change |
-|:---|:---|
-| `build` | Builds a change in its own checkout, proves it, gets it reviewed and lands it |
+| `pumptrack` | Takes any piece of work and sees it through to landed |
 | `review` | Checks a change against its goal and the principles, and reports what matters |
 | `find-bugs` | Finds the real bugs in a change, and says how sure it is of each |
+| `pull-requests` | Reviews someone's GitHub PR, or works through the feedback on yours. Nothing goes out in your name until you say so |
 
-| Pull requests | Yours and other people's |
+| Planning and pausing | |
 |:---|:---|
-| `review-pr` | Reviews a GitHub PR with `review`, and posts the findings you pick in your name |
-| `address-pr-feedback` | Goes through the feedback on your PR with you, and has each accepted fix built |
+| `grill` | Interviews you about a feature until nothing is open, then writes its tickets |
+| `handoff` | Saves what's live before a compact or a clear, for the next session to pick up |
 
 | Ground rules | Used by the other skills |
 |:---|:---|
 | `principles` | The coding principles builders follow and reviewers judge by |
-| `communication` | How agents report: the outcome first, then a "Needs you" list |
+| `communication` | How agents write to you: the outcome first, then a "Needs you" list |
+
+| Set up | |
+|:---|:---|
+| `setup-pumptrack` | Installs the skills, and makes sure a project says how to check, track and land work |
+| `create-verify-skill` | Writes a skill that proves a change works in your running app. Setup offers it |
 
 ## Contributing
 
@@ -106,8 +86,8 @@ Issues and PRs are welcome. [`AGENTS.md`](AGENTS.md) has the project's rules, fo
 
 ## Credits
 
-- [pstack](https://github.com/cursor/plugins/tree/main/pstack), by [poteto](https://x.com/poteto): principles as short, named rules agents apply, and the ones `principles` adapts; defaults in the skills with sparse per-project overrides; `create-verification-skill`, the model for `create-verify-skill`, and `setup-pstack`, for ending setup by offering it; `blast-radius`'s scale of how sure a claim is, and its habit of looking where a search stops, for `find-bugs`; `no-comments`, for treating a comment as a sign the code needs rewriting; and `tdd`, for `build` writing a failing test first for a bug.
-- [skills](https://github.com/mattpocock/skills), by [Matt Pocock](https://github.com/mattpocock): `grill-me` and `grilling`, the base of `grill`, and `grill-with-docs` with `domain-modeling`, for its vocabulary moves and glossary; `setup-matt-pocock-skills`, the model for `setup-pumptrack`, and its prose tracker file other skills defer to; and `implement`, for `build` fetching a ticket given by reference.
+- [pstack](https://github.com/cursor/plugins/tree/main/pstack), by [poteto](https://x.com/poteto): principles as short, named rules agents apply, and the ones `principles` adapts; defaults in the skills with sparse per-project overrides; `create-verification-skill`, the model for `create-verify-skill`, and `setup-pstack`, for ending setup by offering it; `blast-radius`'s scale of how sure a claim is, and its habit of looking where a search stops, for `find-bugs`; and `no-comments`, for treating a comment as a sign the code needs rewriting.
+- [skills](https://github.com/mattpocock/skills), by [Matt Pocock](https://github.com/mattpocock): `grill-me` and `grilling`, the base of `grill`, and `grill-with-docs` with `domain-modeling`, for its vocabulary moves and glossary; and `setup-matt-pocock-skills`, the model for `setup-pumptrack`.
 - [A Philosophy of Software Design](https://web.stanford.edu/~ouster/cgi-bin/book.php), by John Ousterhout: deep modules, small interfaces that hide real work, in the "easy to follow" principle.
 - [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/), by Lance Martin at Anthropic: giving an agent the goal, the reasons behind it and what done looks like, instead of requiring it to delegate or handing it a list of steps.
 - Studied for how a project's own settings work: [gstack](https://github.com/garrytan/gstack) by Garry Tan, [superpowers](https://github.com/obra/superpowers) by Jesse Vincent, [spec-kit](https://github.com/github/spec-kit) by GitHub, [BMAD](https://github.com/bmad-code-org/BMAD-METHOD) by BMad Code, [Agent OS](https://github.com/buildermethods/agent-os) by Builder Methods, and [OpenSpec](https://github.com/Fission-AI/OpenSpec) by Fission AI.

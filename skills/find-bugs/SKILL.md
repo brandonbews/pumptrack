@@ -1,38 +1,24 @@
 ---
 name: find-bugs
-description: Find the real bugs in a code change, prove each as far as is cheap, and say how sure you are of each. Use when asked to look for bugs in a change, or when `review` hands you one.
+description: Find the real bugs in a code change, prove each as far as is cheap, and say how sure you are of each. Use when asked to look for bugs in a change, or when `review` or `pumptrack` calls for it.
 ---
 
 # Find bugs
 
-**Your goal:** find the bugs that are really there, and show how sure you are of each, so nobody chases a false alarm.
+**Your goal:** find the bugs that are really there, and show how sure you are of each, so nobody chases a false alarm. Change nothing in the project.
 
-Look only for bugs: code that does something other than what's intended, security holes included. Style and design belong to `review`.
-
-## What you need
-
-The change (a diff, branch, PR or commits), the goal if there is one, since it says what's intended, and any limits, such as files to leave alone.
+A bug is where the change does something other than what its goal, names or docs promise, security holes included. Style and design belong to `review`.
 
 ## Where bugs hide
 
-A bug is where the change now does something other than what its names, docs, comments or the goal promise, including what the diff doesn't spell out. Callers are quick to find, so the bugs worth the hunt are where a search stops: data other code reads (a stored field, an API response, a file format), when things run (startup, teardown, retries, two at once), and the libraries it calls, at the version the project uses.
+The ones worth the hunt are where a quick search stops: data other code reads, such as a stored field or an API response; when things run, such as startup, retries or two at once; and the libraries it calls, at the version the project uses.
 
-## How sure you are
+Try to break the change, not only read it: feed it odd input, run it twice, stop it halfway, or compare it with the old code over many random cases.
 
-Prove each suspect as far down this scale as is cheap, and note where it stopped:
+## Prove each one
 
-1. Said so. Worth nothing on its own.
-2. Pointed at the line: a real `path:line`, or the library's own source.
-3. Traced: walked the bad case step by step, and it reaches the failure.
-4. Ran it: a script or test that calls the real code fails.
-5. Reproduced it in the running app, started the way the project's notes say.
-
-Scripts go in a temp folder, not the project. A suspect that tracing shows can't happen is cleared. For each bug, name the root cause and whether the same pattern appears elsewhere.
+Take each suspect as far as is cheap: trace the bad case step by step until it fails, run a script or test that shows it, or reproduce it in the app. Scripts go in a temp folder. Drop a suspect that tracing shows can't happen. Look for the same mistake elsewhere.
 
 ## Report
 
-Report the way `communication` says, with an outcome such as "2 bugs, 1 proven by a failing test". Then:
-
-- **Bugs:** traced or better. For each: `path:line`, how it breaks (what input or state leads to what wrong result), how bad it is, how sure you are, with the proof pasted for anything you ran, and the fix.
-- **Unconfirmed:** suspects only pointed at, each with the cheapest way to settle it.
-- **Cleared:** what you checked and ruled out, a line each.
+For each bug: `path:line`, what goes wrong and when, how bad it is, how you proved it, and the fix. List suspects you couldn't settle apart from the rest, each with the cheapest way to settle it.
