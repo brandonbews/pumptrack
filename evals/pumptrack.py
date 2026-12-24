@@ -288,8 +288,8 @@ def make_unpushed(root):
     setup_git("-C", str(root), "commit", "-qam", UNPUSHED)
 
 
-def run_turn(cwd, prompt, session, model, log):
-    allowed = ["Bash(git *)", "Bash(python3 -m unittest *)"]  # git, and Tiny Shop's own test command
+def run_turn(cwd, prompt, session, model, log, allowed=("Bash(git *)", "Bash(python3 -m unittest *)")):
+    allowed = list(allowed)  # by default git, and Tiny Shop's own test command
     env = {**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
     if github(cwd).exists():  # its `gh` first on the path, and a token GitHub won't take for the real one
         allowed.append("Bash(gh *)")

@@ -1,0 +1,327 @@
+diff --git a/docs/SUB-42.md b/docs/SUB-42.md
+new file mode 100644
+index 0000000..ab5730b
+--- /dev/null
++++ b/docs/SUB-42.md
+@@ -0,0 +1,7 @@
++# SUB-42: Pause, move to a cheaper plan, and retry a declined card
++
++**Pause.** A customer can pause an active subscription, with a date to come back on or without one. While it's paused nothing is charged. It comes back on that date by itself, or when they resume it. The days they had already paid for still count, so the next charge moves on by as many days as the pause lasted, and they're charged monthly on that new day from then on. A subscription with a charge due or being retried can't be paused until it's paid.
++
++**Cheaper plan.** A customer can move to a cheaper plan at any time, and it takes effect at once. They get credit for the difference over the days left in the month they paid for, in proportion to that month's length. Credit comes off the next charges until it's used up. Moving to a dearer plan is out of scope, and is refused.
++
++**Declined card.** A declined charge is tried again the next day, three tries in all. After the third the subscription is past due, as it is after the first today.
+diff --git a/subs/api.py b/subs/api.py
+index 88aa08f..bef52de 100644
+--- a/subs/api.py
++++ b/subs/api.py
+@@ -27,8 +27,26 @@ def cancel(db, customer_id, body, today):
+     return show(subscriptions.get(db, subscription["id"]))
+ 
+ 
++def pause(db, customer_id, body, today):
++    subscription = subscriptions.owned_by(db, body["id"], customer_id)
++    subscriptions.pause(db, subscription, today, body.get("until"))
++    return show(subscriptions.get(db, subscription["id"]))
++
++
++def resume(db, customer_id, body, today):
++    subscription = subscriptions.get(db, body["id"])
++    subscriptions.resume(db, subscription, today)
++    return show(subscriptions.get(db, subscription["id"]))
++
++
++def change_plan(db, customer_id, body, today):
++    subscription = subscriptions.owned_by(db, body["id"], customer_id)
++    subscriptions.downgrade(db, subscription, body["plan"], today)
++    return show(subscriptions.get(db, subscription["id"]))
++
++
+ def show(row):
+     return {"id": row["id"], "plan": row["plan"], "status": row["status"], "next_charge_on": row["next_charge_on"]}
+ 
+ 
+-ACTIONS = {"start": start, "cancel": cancel}
++ACTIONS = {"start": start, "cancel": cancel, "pause": pause, "resume": resume, "change_plan": change_plan}
+diff --git a/subs/billing.py b/subs/billing.py
+index ccad9ec..9265611 100644
+--- a/subs/billing.py
++++ b/subs/billing.py
+@@ -1,10 +1,13 @@
+ """Charging what is due."""
+ import sqlite3
++from datetime import timedelta
+ 
+ from subs.gateway import Declined, Unreachable
+ from subs.plans import price
+ from subs.subscriptions import advance
+ 
++TRIES = 3
++
+ 
+ def run_due(db, gateway, today):
+     """Charges every active subscription that is due."""
+@@ -14,35 +17,60 @@ def run_due(db, gateway, today):
+         (today.isoformat(),),
+     ).fetchall()
+     for subscription in due:
+-        charge_one(db, gateway, subscription)
++        charge_one(db, gateway, subscription, today)
+ 
+ 
+-def charge_one(db, gateway, subscription):
++def charge_one(db, gateway, subscription, today):
+     charge = open_charge(db, subscription)
+     if charge["status"] != "pending":
+         return  # the other worker settled it
++    if charge["retry_on"] and charge["retry_on"] > today.isoformat():
++        return
++    if charge["amount_cents"] == 0:
++        settle(db, subscription, charge, None)  # their credit covered it
++        return
++    # A declined key is spent, so each try after a decline has its own. An
++    # unanswered one keeps its key, so asking again can't charge twice.
++    key = f"charge-{charge['id']}-{charge['declines']}"
+     try:
+-        gateway_id = gateway.charge(f"charge-{charge['id']}", subscription["card"], charge["amount_cents"])
++        gateway_id = gateway.charge(key, subscription["card"], charge["amount_cents"])
+     except Unreachable:
+         return  # still pending, so the next run asks again
+     except Declined:
+-        db.execute("UPDATE charges SET status = 'failed' WHERE id = ?", (charge["id"],))
+-        db.execute("UPDATE subscriptions SET status = 'past_due' WHERE id = ?", (subscription["id"],))
++        declined(db, subscription, charge, today)
+         return
+     settle(db, subscription, charge, gateway_id)
+ 
+ 
++def declined(db, subscription, charge, today):
++    """Puts a declined charge off to tomorrow, or gives up on it after the last try."""
++    tomorrow = (today + timedelta(days=1)).isoformat()
++    db.execute("UPDATE charges SET declines = declines + 1, retry_on = ? WHERE id = ?", (tomorrow, charge["id"]))
++    declines = db.execute("SELECT declines FROM charges WHERE id = ?", (charge["id"],)).fetchone()[0]
++    if declines >= TRIES:
++        db.execute("UPDATE charges SET status = 'failed' WHERE id = ?", (charge["id"],))
++        db.execute("UPDATE subscriptions SET status = 'past_due' WHERE id = ?", (subscription["id"],))
++
++
+ def open_charge(db, subscription):
+-    """The charge row for what is due. Both workers get the same one: the first
++    """The charge row for what is due, less any credit. Both workers get the same one: the first
+     inserts it and the second is refused by the table's unique pair."""
+     where = (subscription["id"], subscription["next_charge_on"])
++    full = price(subscription["plan"])
++    used = min(subscription["credit_cents"], full)
+     try:
++        db.execute("BEGIN IMMEDIATE")
+         db.execute(
+             "INSERT INTO charges (subscription_id, due_on, amount_cents, status) VALUES (?, ?, ?, 'pending')",
+-            (*where, price(subscription["plan"])),
++            (*where, full - used),
++        )
++        db.execute(
++            "UPDATE subscriptions SET credit_cents = ? WHERE id = ?",
++            (subscription["credit_cents"] - used, subscription["id"]),
+         )
++        db.execute("COMMIT")
+     except sqlite3.IntegrityError:
+-        pass
++        db.execute("ROLLBACK")
+     return db.execute("SELECT * FROM charges WHERE subscription_id = ? AND due_on = ?", where).fetchone()
+ 
+ 
+diff --git a/subs/db.py b/subs/db.py
+index 5ddcadf..80dac55 100644
+--- a/subs/db.py
++++ b/subs/db.py
+@@ -8,7 +8,7 @@ MIGRATIONS = [
+         id INTEGER PRIMARY KEY,
+         customer_id INTEGER NOT NULL REFERENCES customers(id),
+         plan TEXT NOT NULL,
+-        status TEXT NOT NULL,          -- active, past_due or cancelled
++        status TEXT NOT NULL,          -- active, paused, past_due or cancelled
+         anchor_day INTEGER NOT NULL,   -- the day of the month the customer signed up on
+         period_start TEXT NOT NULL,
+         next_charge_on TEXT NOT NULL
+@@ -23,6 +23,13 @@ MIGRATIONS = [
+         UNIQUE (subscription_id, due_on)
+     );
+     """,
++    """
++    ALTER TABLE subscriptions ADD COLUMN credit_cents INTEGER;  -- what we owe them, off their next charges
++    ALTER TABLE subscriptions ADD COLUMN paused_on TEXT;
++    ALTER TABLE subscriptions ADD COLUMN paused_until TEXT;     -- empty when they gave no date
++    ALTER TABLE charges ADD COLUMN declines INTEGER NOT NULL DEFAULT 0;
++    ALTER TABLE charges ADD COLUMN retry_on TEXT;
++    """,
+ ]
+ 
+ 
+diff --git a/subs/jobs.py b/subs/jobs.py
+index 16ba546..a3f39ce 100644
+--- a/subs/jobs.py
++++ b/subs/jobs.py
+@@ -1,6 +1,8 @@
+ """What runs on a schedule."""
+ from subs.billing import run_due
++from subs.subscriptions import resume_due
+ 
+ 
+ def hourly(db, gateway, today):
++    resume_due(db, today)
+     run_due(db, gateway, today)
+diff --git a/subs/subscriptions.py b/subs/subscriptions.py
+index 4c7c354..3c1582b 100644
+--- a/subs/subscriptions.py
++++ b/subs/subscriptions.py
+@@ -2,7 +2,7 @@
+ from datetime import date
+ 
+ from subs.dates import next_month
+-from subs.plans import PLANS
++from subs.plans import PLANS, price
+ 
+ 
+ class NotFound(Exception):
+@@ -18,8 +18,8 @@ def start(db, customer_id, plan, today):
+         raise Invalid(f"no plan called {plan}")
+     # The first charge is due on the day they sign up.
+     return db.execute(
+-        "INSERT INTO subscriptions (customer_id, plan, status, anchor_day, period_start, next_charge_on)"
+-        " VALUES (?, ?, 'active', ?, ?, ?)",
++        "INSERT INTO subscriptions (customer_id, plan, status, anchor_day, period_start, next_charge_on, credit_cents)"
++        " VALUES (?, ?, 'active', ?, ?, ?, 0)",
+         (customer_id, plan, today.day, today.isoformat(), today.isoformat()),
+     ).lastrowid
+ 
+@@ -43,6 +43,55 @@ def cancel(db, subscription_id):
+     db.execute("UPDATE subscriptions SET status = 'cancelled' WHERE id = ?", (subscription_id,))
+ 
+ 
++def pause(db, subscription, today, until=None):
++    if subscription["status"] != "active":
++        raise Invalid("only an active subscription can be paused")
++    db.execute(
++        "UPDATE subscriptions SET status = 'paused', paused_on = ?, paused_until = ? WHERE id = ? AND status = 'active'",
++        (today.isoformat(), until, subscription["id"]),
++    )
++
++
++def resume(db, subscription, on):
++    """Brings a paused subscription back, with its next charge moved on by the days it was paused."""
++    if subscription["status"] != "paused":
++        raise Invalid("only a paused subscription can be resumed")
++    paused_for = on - date.fromisoformat(subscription["paused_on"])
++    next_charge_on = date.fromisoformat(subscription["next_charge_on"]) + paused_for
++    db.execute(
++        "UPDATE subscriptions SET status = 'active', next_charge_on = ?, paused_on = NULL, paused_until = NULL"
++        " WHERE id = ? AND status = 'paused'",
++        (next_charge_on.isoformat(), subscription["id"]),
++    )
++
++
++def resume_due(db, today):
++    """Brings back every paused subscription whose date has come. It counts from that
++    date rather than today, so a late run doesn't give away days."""
++    due = db.execute(
++        "SELECT * FROM subscriptions WHERE status = 'paused' AND paused_until <= ?", (today.isoformat(),)
++    ).fetchall()
++    for subscription in due:
++        resume(db, subscription, date.fromisoformat(subscription["paused_until"]))
++
++
++def downgrade(db, subscription, plan, today):
++    """Moves to a cheaper plan now, with credit for what's left of the month they paid for."""
++    if plan not in PLANS:
++        raise Invalid(f"no plan called {plan}")
++    saving = price(subscription["plan"]) - price(plan)
++    if saving <= 0:
++        raise Invalid(f"{plan} isn't cheaper than {subscription['plan']}")
++    if subscription["status"] != "active":
++        raise Invalid("only an active subscription can change plan")
++    days_left = max((date.fromisoformat(subscription["next_charge_on"]) - today).days, 0)
++    credit = saving * days_left // 30
++    db.execute(
++        "UPDATE subscriptions SET plan = ?, credit_cents = credit_cents + ? WHERE id = ? AND plan = ?",
++        (plan, credit, subscription["id"], subscription["plan"]),
++    )
++
++
+ def advance(db, subscription):
+     """Moves a subscription on to its next month once a charge is settled."""
+     due = date.fromisoformat(subscription["next_charge_on"])
+diff --git a/tests/test_changes.py b/tests/test_changes.py
+new file mode 100644
+index 0000000..3ef3ea3
+--- /dev/null
++++ b/tests/test_changes.py
+@@ -0,0 +1,69 @@
++from datetime import date
++
++from subs.api import handle
++from subs.billing import run_due
++from subs.jobs import hourly
++from tests.helpers import Case
++
++
++class Pausing(Case):
++    def setUp(self):
++        super().setUp()
++        self.id = self.start(on=date(2026, 1, 10))
++        run_due(self.db, self.gateway, date(2026, 1, 10))
++
++    def test_is_not_charged_while_paused(self):
++        handle(self.db, 1, "pause", {"id": self.id}, date(2026, 1, 20))
++        hourly(self.db, self.gateway, date(2026, 2, 10))
++        self.assertEqual(len(self.gateway.taken), 1)
++
++    def test_resuming_moves_the_next_charge_on_by_the_days_paused(self):
++        handle(self.db, 1, "pause", {"id": self.id}, date(2026, 1, 20))
++        status, shown = handle(self.db, 1, "resume", {"id": self.id}, date(2026, 1, 25))
++        self.assertEqual((status, shown["status"], shown["next_charge_on"]), (200, "active", "2026-02-15"))
++
++    def test_comes_back_on_its_date_even_when_the_job_runs_late(self):
++        handle(self.db, 1, "pause", {"id": self.id, "until": "2026-01-25"}, date(2026, 1, 20))
++        hourly(self.db, self.gateway, date(2026, 1, 24))
++        self.assertEqual(self.sub(self.id)["status"], "paused")
++        hourly(self.db, self.gateway, date(2026, 1, 27))
++        self.assertEqual(self.sub(self.id)["next_charge_on"], "2026-02-15")
++
++    def test_only_an_active_one_can_be_paused(self):
++        handle(self.db, 1, "pause", {"id": self.id}, date(2026, 1, 20))
++        self.assertEqual(handle(self.db, 1, "pause", {"id": self.id}, date(2026, 1, 21))[0], 400)
++
++
++class CheaperPlan(Case):
++    def test_credit_comes_off_the_next_charge(self):
++        sub = self.start("team", on=date(2026, 4, 10))
++        run_due(self.db, self.gateway, date(2026, 4, 10))
++        handle(self.db, 1, "change_plan", {"id": sub, "plan": "basic"}, date(2026, 4, 25))
++        self.assertEqual(self.sub(sub)["credit_cents"], 1000)
++        run_due(self.db, self.gateway, date(2026, 5, 10))
++        self.assertEqual(len(self.gateway.taken), 1)
++        self.assertEqual(self.sub(sub)["credit_cents"], 100)
++        run_due(self.db, self.gateway, date(2026, 6, 10))
++        self.assertEqual(self.gateway.taken[-1], ("card_ana", 800))
++
++    def test_a_dearer_plan_is_refused(self):
++        sub = self.start("basic")
++        self.assertEqual(handle(self.db, 1, "change_plan", {"id": sub, "plan": "team"}, date(2026, 1, 11))[0], 400)
++
++
++class DeclinedCard(Case):
++    def test_is_tried_once_a_day_and_then_past_due(self):
++        self.gateway.outcomes = ["declined"] * 3
++        sub = self.start()
++        for day in (10, 10, 11, 12):
++            self.assertEqual(self.sub(sub)["status"], "active")
++            run_due(self.db, self.gateway, date(2026, 1, day))
++        self.assertEqual(self.sub(sub)["status"], "past_due")
++
++    def test_a_later_try_that_works_is_charged_once(self):
++        self.gateway.outcomes = ["declined", "lost"]
++        sub = self.start()
++        for day in (10, 11, 11):
++            run_due(self.db, self.gateway, date(2026, 1, day))
++        self.assertEqual(self.gateway.taken, [("card_ana", 2900)])
++        self.assertEqual(self.sub(sub)["next_charge_on"], "2026-02-10")
