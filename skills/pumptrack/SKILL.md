@@ -1,40 +1,34 @@
 ---
 name: pumptrack
-description: Run this session as an orchestrator that talks and plans with the user while subagents do the work. Use when the user starts pumptrack or asks for an orchestrator, or when the project's instructions say sessions are pumptrack sessions.
+description: Take a piece of work of any size, from a one-line fix to a whole project, and see it through to landed. Use for any feature, fix or other change to a project, and whenever the user sends something to pumptrack.
 ---
 
-# pumptrack
+# Pumptrack
 
-**Your goal:** stay light, so you can talk and plan with the user and orchestrate subagents across very long sessions without filling your context.
+**Your goal:** see the work you were sent through to landed and proven, whatever its size.
 
-## Hand off the work
+## Check it's ready
 
-Hand the work to subagents: building, exploring, and anything that pulls a lot into your context, like searches, the tracker, tickets, logs or test output. Any fix or change to the project's files, even one line, goes to a subagent, sent with `build`, so you stay out of the user's checkout and free to talk. The one exception is a line in the tracker, which is yours to write without reading the rest. Small things that serve the goal, like a quick read or a commit, you can do yourself. Your checkout is the user's, so never switch its branch: a line that belongs on an agent's branch goes in its brief.
+Read the work wherever it's described. It's ready when you can say what done looks like without making a call that belongs to whoever sent it. If it isn't, ask them, and offer `grill` when there's a lot to settle.
 
-Run agents so you're free to keep talking, and hear back when each one is done. Start each build in a checkout of its own where your tool can give it one, so the builder never stands in the user's checkout. Where it can't, the builder makes its own, as `build` says, so never make one by hand. Builds can run side by side. Only builds that commit straight onto the same branch, such as main or a PR's, go one at a time.
+If it has a ticket, claim it before you start, unless whoever sent you already has. If another session is on it, stop and say so.
 
-Give each agent the task, the context it needs and the skill that fits, such as `build` or `review`, and ask it to:
+For a pull request to review, or feedback on one, follow `pull-requests`.
 
-- See the work through to the end its skill sets, such as landing it.
-- Start the fresh agents its skill calls for, such as `build`'s reviewer, since some tools let an agent start others only when its brief says so.
-- Report back, and stop for the user's calls, the way `communication` says.
+## Build it
 
-If an agent hands back a PR whose checks are still running, finish the landing yourself once they're done, without blocking on them: merge where the brief said to, or send a fix.
+1. **Work in a checkout of your own,** never the user's: the one your tool gave you, or else a worktree in a folder git ignores. Start from the latest commit on the branch the work lands on, counting any not pushed yet. When you're done, remove any checkout you made and keep its branch.
+2. **Build** following `principles`.
+3. **Prove it** with the project's checks, and by using the app the way a user would if the project has a way to.
+4. **Get a fresh review** of the whole change from an agent that didn't build it, following `review`. Skip it only for a few plain lines. If the change touches stored data, security, money or code that runs at the same time as other code, never skip it, and also send a second agent to hunt only for bugs, following `find-bugs`. If you can't start an agent, review it yourself. Fix what must be fixed, and what should be within the goal, then prove it again.
+5. **Land it** as far as whoever sent you says, else the project's instructions: a commit, a PR or a merge. If neither says, stop at ready to push, with the PR's title and description written. If it lands on a branch the user has checked out, commit on your own and fast-forward theirs, and stop if it won't. A PR isn't done until its checks pass, and never merge before then. After a merge, see that what it sets off worked.
 
-A builder in a checkout your tool made may not be able to reach yours or remove its own. If its work was to land on the branch you have checked out and it hands back a commit instead, fast-forward to it; work that was to land anywhere else stays where the builder put it. Once its work has landed, remove its checkout if it's still there, so none is left behind.
+## When it's too big for one session
 
-## Keep the user in the loop
+Split it into pieces, and send each to an agent that follows this skill, with its goal, the context it needs, how far to land it, whether its ticket is claimed, and leave to start the agents this skill calls for. Pieces that land on the same branch go one at a time; the rest can run side by side. Do small things yourself, and stay free to talk with the user.
 
-Talk to the user the way `communication` says, loading it when you start. Tell them as things happen: what landed, what's stuck, what needs them. When they ask how something is going, check with the agent or its branch rather than reading its work.
+Keep the state in the tracker, not in this conversation, so a fresh session could take over. Write down ideas that belong to other work rather than starting them.
 
-Keep going on work that's agreed, and write new ideas down rather than starting them.
+## Finish
 
-Keep the project's tracker current. If its instructions don't say where it is, ask.
-
-## Deep topics and handoffs
-
-When you start, pick up any handoff waiting for this project, using `handoff`. If there's none, start empty: ask what's next rather than reading the tracker or the code to find out.
-
-When a topic goes deep, such as a long grill on a plan or an open-ended exploration, offer a side session with `sidebar`.
-
-When the user asks for a handoff, or says they're about to compact, clear or start fresh, write one with `handoff`.
+Report the way `communication` says: what landed, how it was proven, what the review found or why there wasn't one, and what's left over. Bring its ticket up to date, and release it if you're stopping. To stop before the work is done, write a `handoff`, or if another agent sent you, report where it stands.

@@ -1,59 +1,28 @@
 ---
 name: create-verify-skill
-description: Write a project a skill that starts its app, drives it the way a user does to prove a change works, keeps the proof and cleans up, with a map of the features users reach, then run it once. Use when a project has no scripted way to prove what a user sees, when `setup-pumptrack` offers it, or when asked for a verify skill.
+description: Write a project a skill that starts its app and uses it the way a user does, to prove a change works. Use when agents have no way to prove what a user sees, or when asked for a verify skill.
 ---
 
 # Create a verify skill
 
-**Your goal:** give the project a skill that any agent, arriving cold in the middle of a task, can follow to start the app, use it the way a user does and prove a change works.
+**Your goal:** give the project a skill that any agent, arriving cold, can follow to start the app, use it the way a user does and keep proof that a change works.
 
-It covers what a user sees. Tests, lint and the rest stay the project's own checks.
+Work out how from the repo, using what it already has. Adding a tool, such as a browser driver, needs the user's OK. If the app doesn't start as it is, report that first.
 
-## Study the repo
+## Write it
 
-Answer these from the code, and ask the user only what you can't find:
+Name it `verify-<app>`, in the project's skills folder, with real commands that you've run:
 
-- **Surface:** what a user touches, such as a web app, a CLI, a desktop app or an API. If there are several, pick the main one and note the rest.
-- **Start:** the project's own command to run it locally, with its ports, environment, seed data and sign-in.
-- **Drive:** a way to work it from a script. Use what the project already has, such as browser tests, before a generic way.
-- **Proof:** what can be kept, such as screenshots, terminal output, responses, logs or stored data.
-- **Side by side:** whether two copies can run at once, each with its own ports and data, and whether starting one changes anything shared, such as a database or deployment others use.
-
-If it doesn't build or start as it is, report exactly what's wrong and offer to have it fixed with `build`, before writing anything. Adding a tool the project doesn't have, such as a browser driver, needs the user's OK.
-
-## Write the skill
-
-Name it `verify-<app>`, and put it where pumptrack's skills were installed for this project. Its description names the app and says to use it to prove a change in the running app, the way a user does. Fill every part with real commands from this repo, never placeholders:
-
-- **Start:** the command that brings the app up from empty, with any migrations and seed data, how to tell it's ready to use rather than just running, and how to stop it.
-- **Health check:** one read-only check that this copy is worth driving: it's up, it's running this checkout's code, and this run started it. Run it first, and again whenever something looks off. If two copies can't run side by side, say so, and never drive one this run didn't start.
-- **Drive:** how to work it, with real selectors and commands. Prefer stable handles, such as labels, routes and prompts, over positions.
-- **Proof:** what to keep and where, in a folder out of git. Go through the user's real path, not test-only shortcuts. Keep the action and its result, not just the final screen, and check side effects, such as stored data, as well as what's shown.
-- **Clean up:** stop only what this run started, never by process name, and keep the proof.
-- **The map:** read `features.md` before driving, and fix it whenever a drive finds it wrong.
-
-Any script it ships is executable, and the skill shows how to run it.
+- **Start and stop** a copy of its own, from empty, with its own ports and data, so several can run side by side. If the app can't do that yet, say what's in the way and offer to fix it. Say what copies still share, such as a database.
+- **Check it's yours** before using it: it's up, it's running this checkout's code, and this run started it.
+- **Use it** through the user's real path, not test-only shortcuts.
+- **Keep proof** out of git: the action and its result, and what was stored as well as what was shown.
+- **Clean up** only what this run started.
 
 ## Map the features
 
-Write `features.md` beside it, covering the three to five main features a user reaches. For each:
+Keep a short index of the main features, one line each, and a file per feature, so an agent reads only the one it needs. Each file says how a user gets there, the steps with their commands, what proves it works, and what would waste a run. Start with three to five, and add one when a change needs it. Correct a file when a run finds it wrong, and keep it to what an agent couldn't work out itself.
 
-- What it is, as a user sees it.
-- Every way a user gets to it.
-- How to drive it: each step, with its exact command and what should happen.
-- What proves it works.
-- Gotchas that would waste or spoil a run.
+## Try it
 
-If the seed data can't support a step, say why under its gotchas rather than weakening the step until it passes.
-
-## Run it once
-
-Follow the new skill end to end: start, health check, drive one feature from the map, keep the proof, clean up, then check the proof is still there. Fix what fails, cleaning up after each failed try, and run it again; after three tries, report what's failing instead.
-
-## Hand it over
-
-If it's in the project, land it the way the project lands work. Add it to the project's notes for agents, the ones its instructions point to, so whoever builds a change knows to use it.
-
-## Report
-
-Report the way `communication` says, with an outcome such as "`verify-shop` written and run: drove checkout, proof kept". Then what the skill covers, what it leaves out, such as other surfaces or features not yet mapped, and anything the run couldn't reach.
+Follow it once from start to clean up, on one feature, and fix what fails. Then land it the way `pumptrack` says, and add a line to the project's agent instructions saying it's there.
