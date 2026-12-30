@@ -25,7 +25,7 @@ Give each agent the skill that fits the work:
 
 One change gets one builder. Several get one each, written as tickets first, each a change that can be built, reviewed and landed alone.
 
-Work in a worktree of your own, never the user's checkout: the one your tool gave you for this work, or else one you make inside the project, in a folder git ignores. Start its branch from the branch the work lands on as committed, counting commits not pushed yet. Each builder works in a checkout of its own, not yours, and lands its change as a commit on your branch. Builders that land on the same branch go one at a time. Agents that land nothing there run side by side.
+Work in a worktree of your own, never the user's checkout: the one your tool gave you for this work, or else one you make inside the project, in a folder git ignores. Start its branch from the branch the work lands on as committed, counting commits not pushed yet. Each builder works in a checkout of its own, not yours, and lands its change as a commit on your branch.
 
 Open every brief with the skill to follow, `build` and `principles` for a builder. Then give the task, the context it needs and where the work lands, and ask the agent to:
 
