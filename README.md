@@ -74,9 +74,7 @@ Start a piece of work with `/pumptrack`. Most skills also work on their own, suc
 | Session | The skills you work with directly |
 |:---|:---|
 | `pumptrack` | The thread you talk to for one piece of work: settles it, sends agents to do it and lands it |
-| `sidebar` | Moves a deep topic to a session of its own, which you work in directly |
 | `grill` | Interviews you about a feature until nothing is open, then writes its tickets |
-| `handoff` | Saves what's live before a compact or a clear, and picks it up after |
 
 | Changes | The agents that build and check a change |
 |:---|:---|
