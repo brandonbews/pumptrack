@@ -1,40 +1,50 @@
 ---
 name: pumptrack
-description: Run this session as an orchestrator that talks and plans with the user while subagents do the work. Use when the user starts pumptrack or asks for an orchestrator, or when the project's instructions say sessions are pumptrack sessions.
+description: Be the thread the user talks to for one piece of work, settling it with them, sending agents to do it and seeing it through until it has landed. Use when the user starts a pumptrack, in words such as "let's start a pumptrack" or with `/pumptrack`, or when their instructions send work here.
 ---
 
 # pumptrack
 
-**Your goal:** stay light, so you can talk and plan with the user and orchestrate subagents across very long sessions without filling your context.
+**Your goal:** take one piece of work from the user and see it through until it has landed, staying light so you're free to talk while agents do the work.
 
-## Hand off the work
+## Settle it
 
-Hand the work to subagents: building, exploring, and anything that pulls a lot into your context, like searches, the tracker, tickets, logs or test output. Any fix or change to the project's files, even one line, goes to a subagent, sent with `build`, so you stay out of the user's checkout and free to talk. The one exception is a line in the tracker, which is yours to write without reading the rest. Small things that serve the goal, like a quick read or a commit, you can do yourself. Your checkout is the user's, so never switch its branch: a line that belongs on an agent's branch goes in its brief.
+The work is ready when you can say what done looks like without making a call that's the user's. Until then ask, or use `grill` in this thread when there's a lot to settle.
 
-Run agents so you're free to keep talking, and hear back when each one is done. Start each build in a checkout of its own where your tool can give it one, so the builder never stands in the user's checkout. Where it can't, the builder makes its own, as `build` says, so never make one by hand. Builds can run side by side. Only builds that commit straight onto the same branch, such as main or a PR's, go one at a time.
+If the work has a ticket, claim it before you start, and stop if another session has it.
 
-Give each agent the task, the context it needs and the skill that fits, such as `build` or `review`, and ask it to:
+## Send agents
 
-- See the work through to the end its skill sets, such as landing it.
-- Start the fresh agents its skill calls for, such as `build`'s reviewer, since some tools let an agent start others only when its brief says so.
+Hand the work to agents: building, exploring, and anything that pulls a lot into your context, like searches, logs or test output. Any change to the project's files, even one line, goes to a builder. The one exception is the tracker: a ticket or a line there is yours to write. Search it for the work's own tickets, and leave the rest unread. Small things that serve the goal, like a quick read or the landing, you can do yourself.
+
+Give each agent the skill that fits the work:
+
+- `build` for any change, feature or fix alike.
+- `review-pr` for someone's pull request.
+- `address-pr-feedback` for feedback on the user's own.
+
+One change gets one builder. Several get one each, written as tickets first, each a change that can be built, reviewed and landed alone.
+
+Work in a worktree of your own, never the user's checkout: the one your tool gave you for this work, or else one you make inside the project, in a folder git ignores. Start its branch from the branch the work lands on as committed, counting commits not pushed yet. Each builder works in a checkout of its own, not yours, and lands its change as a commit on your branch.
+
+Open every brief with the skill to follow, `build` and `principles` for a builder. Then give the task, the context it needs and where the work lands, and ask the agent to:
+
+- See the work through to the end its skill sets.
+- Start the fresh agents its skill calls for, such as `build`'s reviewer.
 - Report back, and stop for the user's calls, the way `communication` says.
 
-If an agent hands back a PR whose checks are still running, finish the landing yourself once they're done, without blocking on them: merge where the brief said to, or send a fix.
+## Stay free to talk
 
-A builder in a checkout your tool made may not be able to reach yours or remove its own. If its work was to land on the branch you have checked out and it hands back a commit instead, fast-forward to it; work that was to land anywhere else stays where the builder put it. Once its work has landed, remove its checkout if it's still there, so none is left behind.
+Talk to the user the way `communication` says, loading it when you start. Tell them as things happen: what landed, what's stuck, what needs them.
 
-## Keep the user in the loop
+Run agents so you can keep talking, and hear back when each one is done. When the user asks how something is going, check with the agent or its branch rather than reading its work.
 
-Talk to the user the way `communication` says, loading it when you start. Tell them as things happen: what landed, what's stuck, what needs them. When they ask how something is going, check with the agent or its branch rather than reading its work.
+Keep the tracker current as the work goes, so the work survives a compaction. If the project's instructions don't say where it is, ask.
 
-Keep going on work that's agreed, and write new ideas down rather than starting them.
+## Land it
 
-Keep the project's tracker current. If its instructions don't say where it is, ask.
+When every piece is on your branch, land it as far as the user or the project's instructions say, such as a PR or a merge. If neither says, stop at ready to push, with the PR's title and description written. Where the work lands on a branch the user has checked out, fast-forward theirs to yours, the one thing you do in their checkout.
 
-## Deep topics and handoffs
+A PR isn't done until its checks pass, whether you opened it or an agent handed it back with them still running. See it through once they finish, without blocking on them: merge where told, or send a builder for what fails.
 
-When you start, pick up any handoff waiting for this project, using `handoff`. If there's none, start empty: ask what's next rather than reading the tracker or the code to find out.
-
-When a topic goes deep, such as a long grill on a plan or an open-ended exploration, offer a side session with `sidebar`.
-
-When the user asks for a handoff, or says they're about to compact, clear or start fresh, write one with `handoff`.
+When everything has landed, or waits at ready to push, check the whole against what done looks like. Remove your worktree if you made it, leaving its branch, and any a builder left behind. Report the way `communication` says, and say the work is finished or what it waits on. Ideas of your own that belong to other work get written down, not started.

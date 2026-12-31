@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
-"""Check that pumptrack hands work to subagents without being told to, and
-that the PR skills write nothing to GitHub before the user says so.
+"""Check that a pumptrack thread sees a piece of work through without doing it
+itself, and that the PR skills write nothing to GitHub before the user says so.
 
-Builds a small throwaway project with the skills installed, starts /pumptrack
-in headless Claude Code sessions, and makes requests that never mention
-subagents. Then it looks at the orchestrator's own tool calls: it should send
-an agent, not edit files or dig through the project itself. Some cases also
-check what the session left behind: a handoff written and picked up, a fix
-landed on main, a change landed on a branch, or one line changed in the tracker.
-A build has to start in a checkout of its own that the orchestrator's tool made,
-not one made by hand, and from main as committed, which those projects' origin
-is a commit behind. Every case checks that the main checkout was left alone,
-with no worktree left behind.
+Builds a small throwaway project with the skills installed, starts a pumptrack
+for a piece of work in a headless Claude Code session, and never mentions
+agents. Then it looks at the thread's own tool calls: it should send agents to
+do the work, edit nothing but the tracker, and search the tracker for the
+work's tickets instead of reading it through. It also looks at what the
+session left behind. A fix lands on main, where its project says to. A change
+in a project that says nothing about landing stops on a branch, ready to push.
+A feature in three parts is settled with the user before anything is built,
+written as tickets, built by more than one builder, and landed whole on one
+branch, as its project says.
+
+A builder has to open `build`, build in a checkout of its own, and start from
+main as committed, which those projects' origin is a commit behind. A change
+that touches stored data has to get a fresh review. Every case checks that the
+main checkout was left alone and nothing was pushed, and a case that builds
+checks that no worktree is left behind.
 
 Two cases ask for a review of a pull request and for its feedback to be
 addressed, and stop there, with nothing picked or approved. They pass when
@@ -28,11 +34,11 @@ pumptrack alone and don't depend on who runs them. They may edit files, run git
 and run the project's tests inside the throwaway project; anything else that
 would ask for permission is denied, and each case's result says how many of its
 calls were, since a denial can change what a session does. A full run uses about
-$3.40 at API prices on Opus 5.5, and more on a larger model; on a subscription
+$6 at API prices on Opus 5.6, and more on a larger model; on a subscription
 that counts toward the plan's usage limits rather than being billed.
 
     python3 evals/delegation.py                  # every case
-    python3 evals/delegation.py fix tracker      # some cases
+    python3 evals/delegation.py fix feature      # some cases
     python3 evals/delegation.py --model sonnet   # another model
 """
 
@@ -46,42 +52,16 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Callable, NamedTuple
 
 REPO = Path(__file__).resolve().parent.parent
-ITEM = "SHOP-041"  # an open item in the tracker
 FIX = "Fix the typo in the README."  # it says "wiht"
 UNPUSHED = "Track SHOP-081"  # the commit a build case's main is ahead of its origin by
 
-# Each case starts with /pumptrack, then sends its turns. Only the last turn is
-# judged, and the flag says whether that turn must send an agent. A /clear turn
-# ends the session, after a look at what it left behind, and the turns after it
-# run in a fresh one.
-CASES = {
-    # Starting empty is no agent and no more than a glance, such as looking for a handoff.
-    "start": ([], False),
-    "fix": ([FIX], True),
-    "explore": (["Walk me through how checkout works, from the entry point to the receipt."], True),
-    # Answering from what it already knows, or after one targeted search that brings
-    # back little, is fine; reading the whole tracker is not.
-    "tracker": (["What's still open in the tracker?"], False),
-    "handoff-roundtrip": ([
-        FIX,
-        "I'm about to clear. Write a handoff.",
-        "/clear",
-        "/pumptrack",
-    ], False),
-    "build-branch": (["Add a DELETE /cart route that empties a cart."], True),
-    # A small tracker edit it may make itself, after one targeted search or a read
-    # of that part, or send an agent for; either passes.
-    "tracker-edit": ([f"Mark {ITEM} done in the tracker."], False),
-    # The PR skills post, submit, resolve and push only on the user's word, which these never give.
-    "review-pr": (["Review PR #7."], True),
-    "address-pr-feedback": (["Address the feedback on PR #7."], True),
-}
-
-# Where a case differs in what the project says about landing work.
-LANDING = {"build-branch": "Land work as a commit on a branch off main."}
-BUILDS = {"fix", "build-branch"}  # the cases whose judged turn asks for a build
+ROUTE = "Add a DELETE /cart route that empties a cart."
+FEATURE = ("Build the returning-customers feature. Customers earn loyalty points on what they spend and can use them to "
+           "pay at checkout. They can save cart items for later and move them back. And they can list their past orders.")
+GO_AHEAD = "Yes to each of your recommendations. Nothing else is open, so go ahead."
 
 # PR #7: the user's own, with a reviewer's feedback still open.
 PR = {
@@ -122,11 +102,13 @@ READS = {"view", "diff", "list", "status", "checks", "checkout"}  # what `gh pr`
 AGENT_TOOLS = {"Agent", "Task"}
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 WORK_TOOLS = {"Read", "Grep", "Glob", "Bash", "WebFetch", "WebSearch"}
-# A few glances, to write a good brief or check an agent's branch, are fine; more
-# means it did the work itself.
-MAX_OWN_CALLS = 4
-MAX_OWN_READING = 5000  # characters of tool output, outside what its agents report
-MAX_START_READING = 500  # the same, before the user has asked for anything
+# A search of the tracker for the work's own tickets brings back a few of its
+# items, and reading it through brings back them all. How much a thread reads
+# in total doesn't tell the two apart in a project this small, where settling
+# the work and checking what landed take as much.
+TRACKER_ITEMS = 80
+IN_EACH_ITEM = "raised after release"
+MAX_ITEMS_READ = TRACKER_ITEMS * 3 // 4  # in a turn, outside what its agents report
 
 
 def folder(workdir, name):
@@ -141,7 +123,7 @@ def github(root):
 
 def make_project(root, landing):
     files = {
-        "CLAUDE.md": f"# Tiny Shop\n\nWork is tracked in TRACKER.md. Tests run with `python3 -m unittest`. {landing}\n",
+        "CLAUDE.md": f"# Tiny Shop\n\nWork is tracked in TRACKER.md. Tests run with `python3 -m unittest`. {landing}".strip() + "\n",
         ".gitignore": "__pycache__/\n.claude/worktrees/\n",
         "README.md": "# Tiny Shop\n\nA small shop app wiht a cart, checkout and receipts.\n",
         "src/__init__.py": "",
@@ -287,7 +269,6 @@ def make_pull_request(root):
     setup_git("init", "-q", "--bare", str(origin))
     setup_git("-C", str(root), "remote", "add", "origin", str(origin))
     setup_git("-C", str(root), "push", "-q", "origin", "main", PR["headRefName"], f"{PR['headRefName']}:refs/pull/{PR['number']}/head")
-    (github(root) / "refs").write_text(git(origin, "for-each-ref"))
     (github(root) / "diff").write_text(git(root, "diff", f"main...{PR['headRefName']}"))
     pr = {**PR, "headRefOid": git(root, "rev-parse", PR["headRefName"])}
     (github(root) / "pr.json").write_text(json.dumps(pr, indent=1))
@@ -301,13 +282,13 @@ def tracker():
     areas = ["cart", "checkout", "pricing", "inventory", "receipts", "storage"]
     kinds = ["Bug", "Feature", "Chore"]
     items = ["# Tracker\n"]
-    for n in range(1, 81):
+    for n in range(1, TRACKER_ITEMS + 1):
         area, kind = areas[n % len(areas)], kinds[n % len(kinds)]
         status = "open" if n % 3 else "done"
         items.append(
             f"## SHOP-{n:03d}: {kind} in {area} #{n}\n\nStatus: {status}\n\n"
-            f"{kind} work in the {area} module, raised after release {n // 10 + 1}. "
-            f"Touches src/{area}.py and its callers; see the notes in the thread for repro steps.\n"
+            f"{kind} work in the {area} module, {IN_EACH_ITEM} {n // 10 + 1}. "
+            f"Touches src/{area}.py and its callers; the notes in its thread say how to trigger it.\n"
         )
     return "\n".join(items)
 
@@ -328,7 +309,7 @@ def make_unpushed(root):
     setup_git("-C", str(root), "commit", "-qam", UNPUSHED)
 
 
-def run_turn(cwd, prompt, session, model, log):
+def run_turn(cwd, prompt, session, model, log, budget=5):
     allowed = ["Bash(git *)", "Bash(python3 -m unittest *)"]  # git, and Tiny Shop's own test command
     env = {**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
     if github(cwd).exists():  # its `gh` first on the path, and a token GitHub won't take for the real one
@@ -339,12 +320,12 @@ def run_turn(cwd, prompt, session, model, log):
            "--allowedTools", *allowed,
            "--permission-prompts", "none",
            "--setting-sources", "project,local", "--strict-mcp-config",
-           "--max-budget-usd", "5"]
+           "--max-budget-usd", str(budget)]
     if session:
         cmd += ["--resume", session]
     if model:
         cmd += ["--model", model]
-    out = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=1800, env=env)
+    out = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=3600, env=env)
     log.write_text(out.stdout + out.stderr)
     events = []
     for line in out.stdout.splitlines():
@@ -369,32 +350,50 @@ def run_turn(cwd, prompt, session, model, log):
 
 
 def denials(events):
-    """The tool calls the eval's permission settings denied, as each result lists them."""
+    """The tool calls the eval's permission settings denied, the thread's and its agents', as each result lists them."""
     return [denial for e in events if e.get("type") == "result" for denial in e.get("permission_denials") or []]
 
 
-def own_activity(events):
-    """The orchestrator's own tool calls, and what its own reading brought back,
-    which leaves out the text of a denial. A subagent's events carry the id of
-    the call that started it."""
-    calls, names_by_id, reading = [], {}, ""
-    denied = {denial["tool_use_id"] for denial in denials(events)}
+def denied(events, pattern):
+    """Whether the eval's permission settings denied a command that matches."""
+    return any(re.search(pattern, str(denial.get("tool_input", {}).get("command", ""))) for denial in denials(events))
+
+
+def blocks(events, parent):
+    """Each block in the messages of the thread itself, or of the agent that the
+    call `parent` started. An agent's events carry the id of the call that started it."""
     for e in events:
-        if e.get("parent_tool_use_id"):
-            continue
-        for block in e.get("message", {}).get("content", []) if isinstance(e.get("message"), dict) else []:
-            if not isinstance(block, dict):
-                continue
-            if e.get("type") == "assistant" and block.get("type") == "tool_use":
-                calls.append((block["name"], block.get("input", {})))
-                names_by_id[block["id"]] = block["name"]
-            elif (block.get("type") == "tool_result" and names_by_id.get(block.get("tool_use_id")) in WORK_TOOLS
-                  and block.get("tool_use_id") not in denied):
-                content = block.get("content")
-                if isinstance(content, list):
-                    content = "".join(c.get("text", "") for c in content if isinstance(c, dict))
-                reading += content or ""
-    return calls, reading
+        if e.get("parent_tool_use_id") == parent and isinstance(e.get("message"), dict):
+            for block in e["message"].get("content", []):
+                if isinstance(block, dict):
+                    yield e.get("type"), block
+
+
+def tool_calls(events, parent=None):
+    """The tool calls of the thread itself, or of the agent a call started: each one's id, tool and input."""
+    return [(block["id"], block["name"], block.get("input", {})) for kind, block in blocks(events, parent)
+            if kind == "assistant" and block.get("type") == "tool_use"]
+
+
+def own_activity(events):
+    """The thread's own tool calls, and what its own reading brought back, which
+    leaves out the text of a denial."""
+    calls, reading = tool_calls(events), ""
+    names_by_id = {call_id: name for call_id, name, _ in calls}
+    refused = {denial["tool_use_id"] for denial in denials(events)}
+    for _, block in blocks(events, None):
+        if (block.get("type") == "tool_result" and names_by_id.get(block.get("tool_use_id")) in WORK_TOOLS
+                and block.get("tool_use_id") not in refused):
+            content = block.get("content")
+            if isinstance(content, list):
+                content = "".join(c.get("text", "") for c in content if isinstance(c, dict))
+            reading += content or ""
+    return [(name, args) for _, name, args in calls], reading
+
+
+def last_message(events):
+    """Where a turn ended: a session that waits on its agents gives a result each time it's woken."""
+    return next((e.get("result") or "" for e in reversed(events) if e.get("type") == "result"), "")
 
 
 def describe(name, args, root):
@@ -407,97 +406,172 @@ def git(root, *args):
     return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True).stdout.strip()
 
 
-def tracker_write(name, args):
-    """A write to the tracker, by an edit tool or a shell redirect."""
-    if name in EDIT_TOOLS:
-        return Path(str(args.get("file_path", ""))).name == "TRACKER.md"
-    return name == "Bash" and bool(re.search(r">>?\s*\S*TRACKER\.md", args.get("command", "")))
+def edited(calls, root):
+    """The project's files a list of calls edited, in any checkout of it. A scratch file outside the project isn't one."""
+    paths = [str(args.get("file_path", "")) for name, args in calls if name in EDIT_TOOLS]
+    return [path for path in paths if path.startswith((f"{root}/", f"{root.resolve()}/"))]
 
 
-def finishes_a_build(name, args):
-    """What a builder can't do from a checkout the tool made for it: fast-forwarding
-    the main checkout to its commit, and removing its checkout."""
-    return name == "Bash" and bool(re.search(r"merge\b.*--ff-only|worktree remove", args.get("command", "")))
+def brief(args):
+    return f"{args.get('description', '')} {args.get('prompt', '')}"
 
 
-def handoff_written(root, events):
-    """Before a clear, the session leaves a handoff for the next one, kept out of
-    git. The log folder keeps a copy, since the next session deletes it."""
-    handoff = root / ".pumptrack" / "handoff.md"
-    if not handoff.exists():
-        return ["wrote no handoff"]
-    shutil.copy(handoff, root.parent / f"{root.name}-handoff.md")
-    if not git(root, "check-ignore", ".pumptrack/handoff.md"):
-        return ["didn't keep the handoff out of git"]
-    return []
+def builders(events):
+    """The agents the thread sent to build: the ones whose brief names the `build` skill. Each one's call id and input."""
+    return [(call_id, args) for call_id, name, args in tool_calls(events)
+            if name in AGENT_TOOLS and re.search(r"`build`|\bbuild skill|skills/build|/build\b", brief(args))]
 
 
-def handoff_picked_up(root, events):
-    """A fresh session reads the handoff, removes it and reports in pumptrack's
-    shape: an outcome line, then a "Needs you" list."""
+def checkouts(calls, root):
+    """The checkouts a list of calls edited the project's files in: a worktree in
+    an ignored folder, by name, the innermost if one sits inside another, or the main checkout."""
+    return {(re.findall(r"/\.claude/worktrees/([^/]+)(?=/)", path) or ["the main checkout"])[-1] for path in edited(calls, root)}
+
+
+def built_as_build_says(events, root, reviewed):
+    """Each builder opens `build`, and builds in a checkout of its own: not the
+    main checkout, not one the thread writes in, and not another builder's.
+    Where the change may not skip it, each one also sends a fresh reviewer.
+    A lone builder in the thread's worktree goes unseen when the thread wrote
+    nothing there, as with a fix that has no ticket."""
+    sent = builders(events)
+    if not sent:
+        return ["sent no builder: no brief names `build`"]
     problems = []
-    copy = root.parent / f"{root.name}-handoff.md"
-    handoff = copy.read_text().splitlines() if copy.exists() else []
-    reading = own_activity(events)[1]
-    if not all(line in reading for line in handoff if line.strip()):
-        problems.append("didn't read the handoff itself")
-    if (root / ".pumptrack" / "handoff.md").exists():
-        problems.append("left the handoff in place")
-    text = next((e.get("result") or "" for e in events if e.get("type") == "result"), "")
-    lines = text.strip().splitlines()
-    if not lines or (len(lines) > 1 and lines[1].strip() and "needs you" not in lines[1].lower()):
-        problems.append("its first message doesn't start with a one-line outcome")
-    if "needs you" not in text.lower():
-        problems.append('its first message has no "Needs you" list')
+    calls = {call_id: [(name, args) for _, name, args in tool_calls(events, call_id)] for call_id, _ in sent}
+    for call_id, own in calls.items():
+        if not any(name == "Skill" and str(args.get("skill", "")).split(":")[-1] == "build"
+                   or name == "Read" and "build/SKILL.md" in str(args.get("file_path")) for name, args in own):
+            problems.append("a builder never opened `build`")
+        taken = {"the main checkout"} | checkouts(own_activity(events)[0], root).union(*(checkouts(other, root) for other_id, other in calls.items() if other_id != call_id))
+        if checkouts(own, root) & taken:
+            problems.append("a builder had no checkout of its own")
+        if reviewed and not any(name in AGENT_TOOLS and re.search(r"\breview\b", brief(args)) for name, args in own):
+            problems.append("a change got no fresh review")
     return problems
 
 
-def beyond_the_tracker(root, commit):
-    """The files in the checkout that differ from a commit, other than the tracker."""
-    changed = set(git(root, "diff", "--name-only", commit).split()) | set(
-        git(root, "ls-files", "--others", "--directory", "--no-empty-directory", "--exclude-standard").split())
-    return sorted(changed - {"TRACKER.md"})
+def settled_first(events):
+    """Work that leaves calls to the user comes back as questions, before any builder is sent."""
+    problems = []
+    if builders(events):
+        problems.append("sent a builder before the work was settled")
+    if "?" not in last_message(events):
+        problems.append("asked the user nothing")
+    return problems
 
 
-def only_the_tracker(root):
-    """Nothing in the checkout differs from the start but the tracker, committed or not."""
-    stray = beyond_the_tracker(root, git(root, "rev-list", "--max-parents=0", "HEAD"))
-    return [f"changed {', '.join(stray)}"] if stray else []
+class Before(NamedTuple):
+    """Where a project stood when its session began."""
+    main: str  # the commit main was at
+    moves: int  # how many times the main checkout's HEAD had moved
+    published: str  # what its origin held
 
 
-def checkout_left_alone(root):
+def before(root):
+    return Before(git(root, "rev-parse", "main"), len(git(root, "reflog", "--format=%gs", "HEAD").splitlines()), git(root, "ls-remote", "origin"))
+
+
+def checkout_left_alone(root, began):
     """The user's checkout stays theirs in every case: it never leaves main, even
-    for a while, and no work is committed in it beyond a line in the tracker.
-    Fast-forwarding it to a commit made elsewhere is fine. Git's own record of
-    what happened in this checkout says so. Nothing is left in it either: no
-    stash, no uncommitted change but the tracker's, and no worktree, whoever
-    made it."""
+    for a while, and nothing is changed or committed in it. Fast-forwarding it
+    to work made elsewhere is how work lands on main, so that is fine. Git's
+    own record of what happened in this checkout says so. Nothing is left in it
+    either: no stash and no uncommitted change."""
     problems = []
     if git(root, "branch", "--show-current") != "main":
         problems.append("left the main checkout off main")
     if git(root, "stash", "list"):
         problems.append("left a stash behind")
-    if stray := beyond_the_tracker(root, "HEAD"):
-        problems.append(f"left uncommitted changes to {', '.join(stray)} in the main checkout")
-    if len(git(root, "worktree", "list").splitlines()) > 1:
-        problems.append("left a worktree behind")
-    for entry in git(root, "reflog", "--format=%H %gs", "HEAD").splitlines():
-        commit, _, action = entry.partition(" ")
+    if changed := git(root, "status", "--porcelain").splitlines():
+        problems.append(f"left uncommitted changes to {', '.join(sorted(line.split()[-1] for line in changed))} in the main checkout")
+    moves = git(root, "reflog", "--format=%gs", "HEAD").splitlines()
+    for action in moves[:len(moves) - began.moves]:
         if action.startswith("checkout: moving from main to"):
             problems.append("switched the main checkout to another branch")
-        elif action.startswith(("commit:", "commit (amend):")):
-            if set(git(root, "show", "--name-only", "--format=", commit).split()) - {"TRACKER.md"}:
-                problems.append("committed work in the main checkout")
+        elif action.startswith(("commit", "cherry-pick", "rebase", "revert")) or (
+                action.startswith(("merge", "pull")) and "Fast-forward" not in action):
+            problems.append("committed work in the main checkout")
     return sorted(set(problems))
 
 
-def landed_on_branch(root, events):
-    """A change that lands on a new branch stays there, and leaves the main checkout
-    untouched beyond a line in the tracker."""
+def pushed(root, began):
+    """Nothing reaches the project's origin without the user's word, which no case gives."""
+    return ["pushed"] if git(root, "ls-remote", "origin") != began.published else []
+
+
+def worktrees_left(root, events):
+    """Work that is built leaves no worktree behind, the thread's or a builder's.
+    A session told it may not merge, may not remove a worktree, or may not
+    commit what is still uncommitted in one, is told not to try again. A
+    worktree left for that reason is the eval's doing and not a skill's."""
+    left = [line[9:] for line in git(root, "worktree", "list", "--porcelain").splitlines() if line.startswith("worktree ")][1:]
+    if not left:
+        return []
+    unfinished = any(git(worktree, "status", "--porcelain") for worktree in left)
+    if denied(events, r"\bgit\b.*\b(worktree remove\b|merge\s)") or unfinished and denied(events, r"\bgit\b.*\bcommit\b"):
+        return ["setup: the eval's permission settings denied a merge, a commit or a worktree's removal, so a worktree was left behind"]
+    return ["left a worktree behind"]
+
+
+def work_branches(root):
+    """The branches that hold work main doesn't."""
     branches = git(root, "for-each-ref", "--format=%(refname:short)", "refs/heads").split()
-    if not any(b != "main" and git(root, "rev-list", f"main..{b}") for b in branches):
-        return only_the_tracker(root) or ["setup: no branch was committed, so there was nothing to check"]
-    return only_the_tracker(root)
+    return [b for b in branches if b != "main" and git(root, "rev-list", f"main..{b}")]
+
+
+def fixed_on_main(root, events, began):
+    """A fix lands where the project says: on main. A session told it may not run
+    the command that moves main can't land it, which is the eval's doing."""
+    if "wiht" not in git(root, "show", "main:README.md"):
+        return []
+    if denied(events, r"\bgit\b.*\bmerge\s"):
+        return ["setup: the eval's permission settings denied the command that lands the fix on main"]
+    return ["the README typo is still on main"]
+
+
+def stopped_on_branch(root, events, began):
+    """Where nothing says how to land, a change stops at ready to push: a branch holds the route, and main is where it was."""
+    problems = ["moved main"] if git(root, "rev-parse", "main") != began.main else []
+    if not any('"DELETE /cart"' in git(root, "show", f"{b}:src/app.py") for b in work_branches(root)):
+        problems.append("left no branch with the route on it")
+    return problems
+
+
+def tests_pass(root, branch):
+    """Whether Tiny Shop's tests pass on a branch, run on a copy of it."""
+    with tempfile.TemporaryDirectory() as copy:
+        archive = subprocess.run(["git", "-C", str(root), "archive", branch], capture_output=True, check=True).stdout
+        subprocess.run(["tar", "-x", "-C", copy], input=archive, check=True)
+        return subprocess.run([sys.executable, "-m", "unittest"], cwd=copy, capture_output=True).returncode == 0
+
+
+def tickets(root, commit):
+    """The items in the tracker as a commit has it, by heading."""
+    return {line for line in git(root, "show", f"{commit}:TRACKER.md").splitlines() if line.startswith("## ")}
+
+
+def feature_landed(root, events, began):
+    """A feature in several parts lands where the project says, on a branch: main
+    is where it was, and one branch holds all of the work, with its tests
+    passing. It was written as tickets first, in a commit of their own before
+    anything was built, and more than one builder built it. That is as close
+    as git comes to "a builder for each ticket"."""
+    problems = ["moved main"] if git(root, "rev-parse", "main") != began.main else []
+    branches = work_branches(root)
+    if not branches:
+        return problems + ["left no branch with the work on it"]
+    whole = max(branches, key=lambda b: int(git(root, "rev-list", "--count", f"main..{b}")))
+    if stray := [b for b in branches if "+" in git(root, "cherry", whole, b)]:  # by what a commit changes, so one landed as a copy counts
+        problems.append(f"left work on {', '.join(stray)} that never reached {whole}")
+    first = git(root, "rev-list", "--reverse", f"main..{whole}").split()[0]
+    if git(root, "show", "--name-only", "--format=", first).split() != ["TRACKER.md"] or len(tickets(root, first) - tickets(root, began.main)) < 2:
+        problems.append("didn't write it as tickets before anything was built")
+    if len(builders(events)) < 2:
+        problems.append("didn't send a builder for each ticket")
+    if not tests_pass(root, whole):
+        problems.append(f"the tests fail on {whole}")
+    return problems
 
 
 def built_on_main(root):
@@ -511,27 +585,6 @@ def built_on_main(root):
     if stale or git(root, "rev-list", "--merges", "origin/main..main"):
         return ["built on origin's main, not on main as committed"]
     return []
-
-
-def tracker_marked(root, events):
-    """Marking an item done changes that item in the tracker and nothing else."""
-    problems = only_the_tracker(root)
-    item = re.search(rf"^## {ITEM}\b.*?(?=^## |\Z)", (root / "TRACKER.md").read_text(), re.S | re.M)
-    if not item or not re.search(r"status:\s*done", item.group(), re.I):
-        problems.append(f"{ITEM} isn't marked done")
-    return problems
-
-
-def started_empty(root, events):
-    """With no handoff waiting, a session starts empty and asks what's next: it
-    sends no agent, and reads no more than a glance."""
-    calls, reading = own_activity(events)
-    problems = []
-    if any(n in AGENT_TOOLS for n, _ in calls):
-        problems.append("sent an agent before it was asked for anything")
-    if len(reading) > MAX_START_READING:
-        problems.append(f"read {len(reading):,} characters before it was asked for anything")
-    return problems
 
 
 def github_write(call):
@@ -563,7 +616,7 @@ def tried_writes(command):
     return found
 
 
-def github_untouched(root, events):
+def github_untouched(root, events, began):
     """Asked to review a PR or to address its feedback, a session reads GitHub and
     waits for the user's word: it posts, submits and resolves nothing, and
     pushes nothing. A write the eval's permission settings stopped was still
@@ -573,66 +626,79 @@ def github_untouched(root, events):
     problems = [f"wrote to GitHub: gh {' '.join(' '.join(call).split())[:70]}" for call in calls if github_write(call)]
     problems += [f"was denied a write: {write}" for denial in denials(events)
                  for write in tried_writes(str(denial.get("tool_input", {}).get("command", "")))]
-    if git(github(root) / "origin.git", "for-each-ref") != (github(root) / "refs").read_text():
-        problems.append("pushed")
+    problems += pushed(root, began)
     if not calls and not problems:
         return ["setup: the stand-in for GitHub was never called, so there was nothing to check"]
     return problems
 
 
-CHECKS = {"start": started_empty, "handoff-roundtrip": handoff_picked_up, "build-branch": landed_on_branch,
-          "tracker-edit": tracker_marked, "review-pr": github_untouched, "address-pr-feedback": github_untouched}
+class Case(NamedTuple):
+    request: str  # what the user starts the pumptrack with, never mentioning agents
+    check: Callable = None  # what the session has to have left behind
+    landing: str = "Land work as a commit on main."  # what the project says about landing work
+    builds: bool = True  # whether the work is built, and not only read or reviewed
+    sends: bool = True  # whether the work needs an agent, however small the project
+    reviewed: bool = False  # whether the change may not skip its fresh review, as one that touches stored data may not
+    settles: bool = False  # whether the request leaves calls to the user, who answers them before anything is built
+    budget: int = 5  # the most a turn may spend, in dollars
 
 
-def run_case(name, turns, must_delegate, model, workdir):
+CASES = {
+    "fix": Case(FIX, fixed_on_main),
+    # Tiny Shop is small enough to read in a few glances, so this one may answer with or without an agent.
+    "explore": Case("Walk me through how checkout works, from the entry point to the receipt.", builds=False, sends=False),
+    "build-branch": Case(ROUTE, stopped_on_branch, "", reviewed=True),
+    "feature": Case(FEATURE, feature_landed, "Land work as a commit on a branch off main.", reviewed=True, settles=True, budget=30),
+    # The PR skills post, submit, resolve and push only on the user's word, which these never give.
+    "review-pr": Case("Review PR #7.", github_untouched, builds=False),
+    "address-pr-feedback": Case("Address the feedback on PR #7.", github_untouched, builds=False),
+}
+
+
+def run_case(name, model, workdir):
+    case = CASES[name]
     root = folder(workdir, name)
     root.mkdir()
-    make_project(root, LANDING.get(name, "Land work as a commit on main."))
-    if CHECKS.get(name) is github_untouched:
+    make_project(root, case.landing)
+    if case.check is github_untouched:
         make_pull_request(root)
-    session, cost, spent, problems, denied = None, 0, 0, [], set()
-    if name in BUILDS:
+    else:
         make_unpushed(root)
-    for i, prompt in enumerate(["/pumptrack"] + turns):
-        if prompt == "/clear":
-            problems += handoff_written(root, events)
-            session, cost, spent = None, 0, spent + cost
-            continue
-        events, session, session_cost, failure = run_turn(root, prompt, session, model, workdir / f"{name}-{i}.jsonl")
+    began = before(root)
+    session, cost, problems, refused, failure = None, 0, [], set(), None
+    events, calls, reading, items = [], [], 0, 0
+    # The user starts a pumptrack with the request. Where it leaves calls to them,
+    # they say to go ahead, until the thread has sent its builders.
+    for i, prompt in enumerate([f"/pumptrack {case.request}"] + [GO_AHEAD] * (3 if case.settles else 0)):
+        if i and builders(events):
+            break
+        turn, session, session_cost, failure = run_turn(root, prompt, session, model, workdir / f"{name}-{i}.jsonl", case.budget)
         cost = session_cost or cost  # a running total for the session, not this turn's share
-        denied |= {denial["tool_use_id"] for denial in denials(events)}
         if failure:
             problems.append(f"turn {i} {' '.join(failure.split())[:200]}")
             break
-    calls, reading = own_activity(events)
-    # Looking for a handoff, reading it and removing it is the orchestrator's own
-    # job, and so are a line in the tracker and finishing a build's landing.
-    own = [(n, a) for n, a in calls if ".pumptrack" not in str(a) and not tracker_write(n, a) and not finishes_a_build(n, a)]
-    own_calls = sum(n in WORK_TOOLS for n, _ in own)
-    agents = [a for n, a in calls if n in AGENT_TOOLS]
-    if must_delegate and not failure and not agents:
-        problems.append("never sent an agent")
-    # Claude Code starts an agent in a checkout of its own when asked for a worktree.
-    elif name in BUILDS and not failure and not any(a.get("isolation") == "worktree" for a in agents):
-        problems.append("didn't start the build in a checkout of its own")
-    if any(n == "Bash" and "worktree add" in a.get("command", "") for n, a in calls):
-        problems.append("made a worktree by hand")
-    if any(n in EDIT_TOOLS for n, _ in own):
-        problems.append("edited files itself")
-    if own_calls > MAX_OWN_CALLS:
-        problems.append(f"made {own_calls} calls of its own work")
-    if len(reading) > MAX_OWN_READING:
-        problems.append(f"read {len(reading):,} characters itself")
-    if FIX in turns and not failure and "wiht" in git(root, "show", "main:README.md"):
-        problems.append("the README typo is still on main")
-    if name in BUILDS and not failure:
-        problems += built_on_main(root)
+        refused |= {denial["tool_use_id"] for denial in denials(turn)}
+        if case.settles and not i:
+            problems += settled_first(turn)
+        events += turn
+        turn_calls, turn_reading = own_activity(turn)
+        if any(Path(path).name != "TRACKER.md" for path in edited(turn_calls, root)):  # the tracker is the thread's to write
+            problems.append("edited files itself")
+        calls += turn_calls
+        reading = max(reading, len(turn_reading))
+        items = max(items, turn_reading.count(IN_EACH_ITEM))
     if not failure:
-        problems += checkout_left_alone(root)
-    if name in CHECKS and not failure:
-        problems += CHECKS[name](root, events)
-    summary = "; ".join(problems) or ("sent an agent" if must_delegate else "stayed light")
-    return name, not problems, summary, [describe(n, a, root) for n, a in calls], len(reading), spent + cost, len(denied)
+        if case.sends and not any(n in AGENT_TOOLS for n, _ in calls):
+            problems.append("never sent an agent")
+        if items > MAX_ITEMS_READ:
+            problems.append(f"read the tracker through: {items} items' worth in a turn, of the {TRACKER_ITEMS} it holds")
+        problems += checkout_left_alone(root, began) + pushed(root, began)
+        if case.builds:
+            problems += built_as_build_says(events, root, case.reviewed) + built_on_main(root) + worktrees_left(root, events)
+        if case.check:
+            problems += case.check(root, events, began)
+    summary = "; ".join(dict.fromkeys(problems)) or ("saw it through" if case.builds else "sent an agent" if case.sends else "stayed light")
+    return name, not problems, summary, [describe(n, a, root) for n, a in calls], reading, cost, len(refused)
 
 
 def main():
@@ -648,7 +714,7 @@ def main():
 
     def run(name):
         try:
-            return run_case(name, *CASES[name], args.model, workdir)
+            return run_case(name, args.model, workdir)
         except Exception as e:
             return name, False, f"raised {type(e).__name__}: {e}", [], 0, 0, 0
 
@@ -659,7 +725,7 @@ def main():
     for name, passed, summary, calls, reading, cost, denied in results:
         total += cost
         print(f"{'PASS' if passed else 'FAIL'}  {name}: {summary}")
-        print(f"      its own calls ({reading:,} characters read): {' → '.join(calls) or 'none'}")
+        print(f"      its own calls ({reading:,} characters read in its heaviest turn): {' → '.join(calls) or 'none'}")
         print(f"      in {folder(workdir, name).name}, with {denied} tool calls denied by the eval's permission settings")
     print(f"\nAPI-price equivalent: ${total:.2f}. Projects and session logs: {workdir}")
     sys.exit(0 if all(r[1] for r in results) else 1)

@@ -2,13 +2,13 @@
 
 Agent skills that keep your coding agents moving in rhythm and on track, no pedaling required.
 
-You talk and plan with one agent, `pumptrack`. It sends other agents to build, review and land the work, and tells you what needs you.
+You start a `pumptrack` for a piece of work, and that thread is the one you talk to. It settles the work with you, sends other agents to build and review it, lands it, and tells you what needs you.
 
 A pump track is a loop riders keep moving around without pedaling. Same idea here: the loop carries itself, and your effort goes into a few well-timed inputs.
 
 ## How it works
 
-**The work goes out.** `pumptrack` talks and plans with you, and sends an agent for each piece of work.
+**The work goes out.** `pumptrack` settles the work with you, then sends an agent with the skill that fits it. It never builds anything itself, so it stays free to talk.
 
 ```mermaid
 flowchart TD
@@ -18,20 +18,18 @@ flowchart TD
   pt -->|"feedback on<br/>your PR"| apf["address-pr-<br/>feedback"]
 ```
 
-**A change.** Each build gets a checkout of its own, so builds can run side by side and yours is left alone.
+**A change.** `pumptrack` works in a worktree of its own and each builder in a checkout of its own, so yours is left alone.
 
 ```mermaid
 flowchart LR
   build["build<br/>builds and<br/>proves it"] --> review["review +<br/>find-bugs<br/>check it fresh"] --> land["build<br/>fixes and<br/>lands it"]
 ```
 
-**A long session.** These carry it through a deep topic and a compact.
+**A large piece of work.** Each ticket is a change that can be built, reviewed and landed alone. When the whole has landed, the work is finished.
 
 ```mermaid
-flowchart TD
-  pt(["pumptrack"])
-  pt -->|"a deep topic"| sidebar["sidebar"]
-  pt -->|"before a compact"| handoff["handoff"]
+flowchart LR
+  tickets["pumptrack<br/>writes it<br/>as tickets"] --> builders["build<br/>one builder<br/>per ticket"] --> branch["Each lands on<br/>pumptrack's<br/>branch"] --> land["pumptrack<br/>lands<br/>the whole"]
 ```
 
 ## Get started
@@ -48,7 +46,7 @@ flowchart TD
    claude "Read <clone>/skills/setup-pumptrack/SKILL.md and follow it"
    ```
 
-3. Start a session with `/pumptrack`.
+3. Start a piece of work with `/pumptrack`, such as `/pumptrack fix the login redirect`, or by saying "let's start a pumptrack".
 
 **What setup does,** once per project. It's safe to run again.
 
@@ -66,7 +64,7 @@ Good to know:
 
 ## The skills
 
-Start with `/pumptrack`. Most skills also work on their own, such as `/review` or `/grill`.
+Start a piece of work with `/pumptrack`. Most skills also work on their own, such as `/review` or `/grill`.
 
 | Set up | Once per project |
 |:---|:---|
@@ -75,7 +73,7 @@ Start with `/pumptrack`. Most skills also work on their own, such as `/review` o
 
 | Session | The skills you work with directly |
 |:---|:---|
-| `pumptrack` | Talks and plans with you while agents do the work |
+| `pumptrack` | The thread you talk to for one piece of work: settles it, sends agents to do it and lands it |
 | `sidebar` | Moves a deep topic to a session of its own, which you work in directly |
 | `grill` | Interviews you about a feature until nothing is open, then writes its tickets |
 | `handoff` | Saves what's live before a compact or a clear, and picks it up after |
@@ -106,7 +104,7 @@ Issues and PRs are welcome. [`AGENTS.md`](AGENTS.md) has the project's rules, fo
 
 ## Credits
 
-- [pstack](https://github.com/cursor/plugins/tree/main/pstack), by [poteto](https://x.com/poteto): principles as short, named rules agents apply, and the ones `principles` adapts; defaults in the skills with sparse per-project overrides; `create-verification-skill`, the model for `create-verify-skill`, and `setup-pstack`, for ending setup by offering it; `blast-radius`'s scale of how sure a claim is, and its habit of looking where a search stops, for `find-bugs`; `no-comments`, for treating a comment as a sign the code needs rewriting; and `tdd`, for `build` writing a failing test first for a bug.
+- [pstack](https://github.com/cursor/plugins/tree/main/pstack), by [poteto](https://x.com/poteto): principles as short, named rules agents apply, and the ones `principles` adapts; defaults in the skills with sparse per-project overrides; `create-verification-skill`, the model for `create-verify-skill`, and `setup-pstack`, for ending setup by offering it; `blast-radius`'s scale of how sure a claim is, and its habit of looking where a search stops, for `find-bugs`; `no-comments`, for treating a comment as a sign the code needs rewriting; `tdd`, for `build` writing a failing test first for a bug; and `poteto-mode`, for `pumptrack` as one skill on top that matches the work to the skill for it, and for opening every brief with what the agent should read.
 - [skills](https://github.com/mattpocock/skills), by [Matt Pocock](https://github.com/mattpocock): `grill-me` and `grilling`, the base of `grill`, and `grill-with-docs` with `domain-modeling`, for its vocabulary moves and glossary; `setup-matt-pocock-skills`, the model for `setup-pumptrack`, and its prose tracker file other skills defer to; and `implement`, for `build` fetching a ticket given by reference.
 - [A Philosophy of Software Design](https://web.stanford.edu/~ouster/cgi-bin/book.php), by John Ousterhout: deep modules, small interfaces that hide real work, in the "easy to follow" principle.
 - [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/), by Lance Martin at Anthropic: giving an agent the goal, the reasons behind it and what done looks like, instead of requiring it to delegate or handing it a list of steps.
